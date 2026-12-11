@@ -22,7 +22,7 @@ fn icon(name: &str) -> Image {
         c.borrow_mut()
             .entry(name.to_string())
             .or_insert_with(|| {
-                icons!(name; "add" "album" "close" "delete" "download" "history" "list" "more_h" "grid" "person" "play" "playlist" "queue_add" "queue_next" "radio" "retry" "search" "shuffle" "swap" "update")
+                icons!(name; "add" "album" "close" "delete" "download" "history" "list" "more_h" "pause" "grid" "person" "play" "playlist" "queue_add" "queue_next" "radio" "retry" "search" "shuffle" "swap" "update")
                     .and_then(|svg| Image::load_from_svg_data(svg).ok())
                     .unwrap_or_default()
             })

@@ -473,6 +473,7 @@ impl State {
                 let items = items.clone();
                 let at = self.data().offsets.get("hero").copied().unwrap_or(0).clamp(0, items.len() as i32 - 1) as usize;
                 match index {
+                    0 if items.get(at).and_then(|i| i.song.as_ref()).is_some_and(|x| self.player.song().is_some_and(|c| c.id == x.id)) => player::toggle(self),
                     0 | 1 => {
                         if let Some(item) = items.get(at).cloned() {
                             crate::actions::card(self, CardRef::Item(item), if index == 0 { "card-play" } else { "card-menu" }, x, y);

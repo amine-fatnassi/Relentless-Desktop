@@ -142,7 +142,13 @@ impl Out {
         };
         let mut cell = item_cell(s, item);
         cell.note = tag.into();
-        let mut buttons = vec![actions::primary("Play Now", "play"), btn("", "more_h")];
+        let on_it = tag == "Now Playing";
+        let first = match (on_it, s.player.playing()) {
+            (true, true) => actions::primary("Pause", "pause"),
+            (true, false) => actions::primary("Play", "play"),
+            _ => actions::primary("Play Now", "play"),
+        };
+        let mut buttons = vec![first, btn("", "more_h")];
         if picks.len() > 1 {
             buttons.extend([btn("", ""), btn("", "")]);
         }

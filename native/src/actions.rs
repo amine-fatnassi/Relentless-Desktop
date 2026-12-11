@@ -22,7 +22,7 @@ fn icon(name: &str) -> Image {
         c.borrow_mut()
             .entry(name.to_string())
             .or_insert_with(|| {
-                icons!(name; "add" "album" "close" "delete" "download" "history" "person" "play" "queue_add" "queue_next" "radio" "retry" "search" "shuffle" "swap" "update")
+                icons!(name; "add" "album" "close" "delete" "download" "history" "list" "more_h" "grid" "person" "play" "playlist" "queue_add" "queue_next" "radio" "retry" "search" "shuffle" "swap" "update")
                     .and_then(|svg| Image::load_from_svg_data(svg).ok())
                     .unwrap_or_default()
             })
@@ -240,6 +240,11 @@ fn play_item(s: &mut State, item: Item, shuffled: bool) {
 
 pub fn card(s: &mut State, card: CardRef, what: &str, x: f32, y: f32) {
     match card {
+        CardRef::NewPlaylist => {
+            if what == "card" {
+                new_playlist(s, vec![]);
+            }
+        }
         CardRef::Saved(id) if what == "card" => s.open(Route::Saved(id)),
         CardRef::Group(name) if what == "card" => s.open(Route::Group(name)),
         CardRef::Artist(id) if what == "card" && !id.is_empty() => s.open(Route::Artist(id)),
@@ -566,6 +571,7 @@ pub fn check_update(s: &mut State, asked: bool) {
 
 /// At start and after signing in or out: the name, the channel question, and the pages again.
 pub fn account_changed(s: &mut State) {
+    s.show_account();
     let account = s.core.store.account();
     if !account.signed_in() {
         return;
@@ -588,6 +594,7 @@ fn fetch_account(s: &mut State) {
     s.spawn(async move { core.ytm.account_info().await.ok().flatten() }, |s, info| {
         if let Some((name, email, avatar)) = info {
             s.core.store.update(|d| (d.account.name, d.account.email, d.account.avatar) = (name, email, avatar));
+            s.show_account();
             s.render();
         }
     });
@@ -677,6 +684,7 @@ pub fn sign_out(s: &mut State) {
         let _ = std::fs::create_dir_all(&pages);
         let _ = std::fs::remove_dir_all(signin::profile());
         s.say("Signed out");
+        s.show_account();
         s.reload();
     });
 }

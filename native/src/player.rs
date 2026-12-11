@@ -8,9 +8,8 @@ use std::sync::atomic::Ordering::SeqCst;
 use std::sync::Arc;
 use std::time::Instant;
 
-pub const SHUFFLE: i32 = 1;
-pub const REPEAT_ALL: i32 = 2;
-pub const REPEAT_ONE: i32 = 3;
+pub const REPEAT_ALL: i32 = 1;
+pub const REPEAT_ONE: i32 = 2;
 
 /// What the app does for the player: run work in the background and come back on the interface thread.
 pub trait Host: 'static {
@@ -28,7 +27,10 @@ pub struct Player {
     pub queue: Vec<Song>,
     original: Vec<Song>,
     pub index: usize,
-    pub mode: i32,
+    /// Songs play in a random order (the queue is shuffled; `original` keeps the real one).
+    pub shuffled: bool,
+    /// 0 off, `REPEAT_ALL` or `REPEAT_ONE`.
+    pub repeat: i32,
     radio: Option<String>,
     extending: bool,
     /// Set by an own playlist when it plays: its id and entry ids, for "Remove from playlist".
@@ -198,7 +200,7 @@ pub fn play(host: &mut impl Host, list: Vec<Song>, index: usize) {
     p.source = None;
     p.queue = list;
     let mut start = index;
-    if p.mode == SHUFFLE {
+    if p.shuffled {
         let first = p.queue.remove(index);
         shuffle(&mut p.queue);
         p.queue.insert(0, first);
@@ -212,7 +214,7 @@ pub fn shuffle_play(host: &mut impl Host, list: Vec<Song>) {
         return;
     }
     let at = now_ms() as usize % list.len();
-    host.parts().0.mode = SHUFFLE;
+    host.parts().0.shuffled = true;
     play(host, list, at);
 }
 
@@ -336,7 +338,7 @@ pub fn next(host: &mut impl Host) {
     if p.index + 1 < p.queue.len() {
         let to = p.index + 1;
         load(host, to, 0, true, false);
-    } else if p.mode == REPEAT_ALL && !p.queue.is_empty() {
+    } else if p.repeat == REPEAT_ALL && !p.queue.is_empty() {
         load(host, 0, 0, true, false);
     }
 }
@@ -392,22 +394,30 @@ pub fn seek(host: &mut impl Host, ms: u64) {
     host.player_changed();
 }
 
-/// In order, shuffle, repeat all, repeat one, and round again.
-pub fn cycle_mode(host: &mut impl Host) {
+/// Shuffle on or off, keeping the song that plays.
+pub fn toggle_shuffle(host: &mut impl Host) {
     let (p, _) = host.parts();
-    p.mode = (p.mode + 1) % 4;
+    p.shuffled = !p.shuffled;
     let current = p.song().map(|s| s.id.clone());
     if let Some(id) = current {
-        if p.mode == SHUFFLE {
+        if p.shuffled {
             let first = p.queue.remove(p.index);
             shuffle(&mut p.queue);
             p.queue.insert(0, first);
             p.index = 0;
-        } else if p.mode == REPEAT_ALL {
+        } else {
             p.queue = p.original.clone();
             p.index = p.queue.iter().position(|s| s.id == id).unwrap_or(0);
         }
     }
+    p.prefetched = None;
+    host.player_changed();
+}
+
+/// Repeat off, all, one, and round again.
+pub fn cycle_repeat(host: &mut impl Host) {
+    let (p, _) = host.parts();
+    p.repeat = (p.repeat + 1) % 3;
     host.player_changed();
 }
 
@@ -438,11 +448,11 @@ pub fn warm(host: &mut impl Host, song: &Song) {
 fn prefetch_next(host: &mut impl Host) {
     let runtime = host.runtime();
     let (p, core) = host.parts();
-    let next = if p.mode == REPEAT_ONE {
+    let next = if p.repeat == REPEAT_ONE {
         return;
     } else if p.index + 1 < p.queue.len() {
         p.index + 1
-    } else if p.mode == REPEAT_ALL {
+    } else if p.repeat == REPEAT_ALL {
         0
     } else {
         return;
@@ -473,11 +483,11 @@ pub fn tick(host: &mut impl Host) {
             let index = p.index;
             return load(host, index, position, true, true);
         }
-        if p.mode == REPEAT_ONE {
+        if p.repeat == REPEAT_ONE {
             let index = p.index;
             return load(host, index, 0, true, false);
         }
-        if p.index + 1 < p.queue.len() || p.mode == REPEAT_ALL {
+        if p.index + 1 < p.queue.len() || p.repeat == REPEAT_ALL {
             return next(host);
         }
         flush(host);

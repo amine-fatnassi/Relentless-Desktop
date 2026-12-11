@@ -1,6 +1,6 @@
-﻿// The window: our own title bar, the sidebar, the page, the player bar and the full player.
+﻿// The window: our own top bar, the sidebar, the page, the player panel and bar, and the full player.
 import { ScrollView, Palette } from "std-widgets.slint";
-import { Theme, Covers, Cell, Btn, Block, Lyric, Txt, Heading, Icon, Cover, IconButton, Pill, Slider } from "base.slint";
+import { Theme, Covers, Cell, Btn, Block, Lyric, Txt, Heading, Icon, Cover, IconButton, Pill, Slider, KeyHint } from "base.slint";
 import { BlockList } from "blocks.slint";
 
 export { Theme, Covers, Cell, Btn, Block, Lyric }
@@ -21,21 +21,37 @@ component WindowButton inherits Rectangle {
 component NavItem inherits Rectangle {
     in property <image> icon;
     in property <string> text;
+    in property <string> badge;
     in property <bool> on;
     in property <bool> narrow;
     callback clicked();
-    height: 36px;
-    border-radius: 6px;
-    background: on ? Theme.surface-alt : area.has-hover ? Theme.surface : transparent;
+    height: 46px;
+    border-radius: 14px;
+    background: on ? Theme.nav-active : area.has-hover ? Theme.surface-alt : transparent;
+    border-width: on ? 1px : 0px;
+    border-color: Theme.green.with-alpha(0.55);
     accessible-role: button;
     accessible-label: text;
-    if on: Rectangle { x: 0; y: (parent.height - self.height) / 2; width: 3px; height: 16px; border-radius: 2px; background: Theme.green; }
     HorizontalLayout {
-        padding-left: 14px;
-        spacing: 12px;
-        alignment: start;
-        Icon { source: root.icon; width: 18px; height: 18px; colorize: root.on ? Theme.green-text : Theme.muted; y: (parent.height - self.height) / 2; }
-        if !narrow: Txt { text: root.text; font-weight: root.on ? 600 : 400; color: root.on ? Theme.ink : Theme.muted; }
+        padding-left: root.narrow ? 0px : 14px;
+        padding-right: 12px;
+        spacing: 14px;
+        alignment: root.narrow ? center : start;
+        VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; width: 22px; height: 22px; colorize: root.on ? Theme.green-text : Theme.ink; }
+        }
+        if !narrow: Txt { text: root.text; font-weight: 600; font-size: 15px; horizontal-stretch: 1; }
+        if !narrow && root.badge != "": VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: max(24px, badge-text.preferred-width + 14px);
+                height: 24px;
+                border-radius: 12px;
+                background: Theme.surface-alt;
+                badge-text := Txt { text: root.badge; font-size: 12px; color: Theme.muted; horizontal-alignment: center; }
+            }
+        }
     }
     area := TouchArea { clicked => { root.clicked(); } }
 }
@@ -43,25 +59,26 @@ component NavItem inherits Rectangle {
 component Field inherits Rectangle {
     in-out property <string> text <=> input.text;
     in property <string> hint;
+    in property <string> key;
     callback edited(string);
     callback accepted(string);
     callback escaped();
     public function take-focus() { input.focus(); }
-    height: 34px;
-    border-radius: 6px;
+    height: 40px;
+    border-radius: 20px;
     background: Theme.surface;
     border-width: 1px;
-    border-color: input.has-focus ? Theme.green : Theme.border-strong;
-    Icon { source: @image-url("icons/search.svg"); x: 10px; y: (parent.height - self.height) / 2; width: 16px; height: 16px; colorize: Theme.muted; }
-    Txt { x: 34px; width: parent.width - 46px; text: root.hint; color: Theme.muted; visible: input.text == ""; }
+    border-color: input.has-focus ? Theme.green : Theme.border;
+    Icon { source: @image-url("icons/search.svg"); x: 14px; y: (parent.height - self.height) / 2; width: 20px; height: 20px; colorize: Theme.muted; }
+    Txt { x: 46px; width: parent.width - 46px - (root.key != "" ? 90px : 16px); text: root.hint; color: Theme.muted; visible: input.text == ""; }
     input := TextInput {
-        x: 34px;
-        width: parent.width - 46px;
+        x: 46px;
+        width: parent.width - 46px - (root.key != "" ? 90px : 16px);
         height: 22px;
         y: (parent.height - self.height) / 2;
         color: Theme.ink;
         font-family: Theme.body;
-        font-size: 13px;
+        font-size: 14px;
         single-line: true;
         vertical-alignment: center;
         selection-background-color: Theme.green;
@@ -76,16 +93,77 @@ component Field inherits Rectangle {
             return reject;
         }
     }
+    if root.key != "": KeyHint { x: parent.width - self.width - 12px; y: (parent.height - self.height) / 2; text: root.key; }
+}
+
+/// Shuffle, previous, play or pause, next, repeat.
+component Transport inherits Rectangle {
+    in property <bool> shuffle;
+    in property <int> repeat;
+    in property <bool> playing;
+    in property <bool> buffering;
+    /// The play button is green (on the bar) rather than white.
+    in property <bool> accent;
+    in property <length> play-size: 52px;
+    in property <length> gap: 18px;
+    callback toggle-shuffle();
+    callback previous();
+    callback toggle-play();
+    callback next();
+    callback cycle-repeat();
+    height: play-size;
+    HorizontalLayout {
+        alignment: center;
+        spacing: root.gap;
+        VerticalLayout {
+            alignment: center;
+            IconButton { icon: @image-url("icons/shuffle.svg"); label: root.shuffle ? "Shuffle on" : "Shuffle off"; on: root.shuffle; size: 38px; clicked => { root.toggle-shuffle(); } }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton { icon: @image-url("icons/previous.svg"); label: "Previous"; size: 38px; glyph: 24px; clicked => { root.previous(); } }
+        }
+        Rectangle {
+            width: root.play-size;
+            height: root.play-size;
+            border-radius: root.play-size / 2;
+            background: root.accent ? (play-area.has-hover ? Theme.green-pressed : Theme.green) : Theme.white-button;
+            opacity: root.buffering ? 0.6 : 1;
+            accessible-role: button;
+            accessible-label: root.playing ? "Pause" : "Play";
+            Icon {
+                source: root.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
+                colorize: root.accent ? Theme.on-green : Theme.on-white-button;
+                width: root.play-size * 0.5;
+                height: self.width;
+            }
+            play-area := TouchArea { clicked => { root.toggle-play(); } }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton { icon: @image-url("icons/next.svg"); label: "Next"; size: 38px; glyph: 24px; clicked => { root.next(); } }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: root.repeat == 2 ? @image-url("icons/repeat_one.svg") : @image-url("icons/repeat.svg");
+                label: root.repeat == 0 ? "Repeat off" : root.repeat == 1 ? "Repeat all" : "Repeat one";
+                on: root.repeat != 0;
+                size: 38px;
+                clicked => { root.cycle-repeat(); }
+            }
+        }
+    }
 }
 
 export component App inherits Window {
     title: "Relentless";
     icon: @image-url("../assets/128x128.png");
     no-frame: true;
-    min-width: 860px;
-    min-height: 580px;
-    preferred-width: 1180px;
-    preferred-height: 780px;
+    min-width: 900px;
+    min-height: 600px;
+    preferred-width: 1440px;
+    preferred-height: 860px;
     background: Theme.bg;
     default-font-family: Theme.body;
 
@@ -96,6 +174,15 @@ export component App inherits Window {
     callback close-window();
     callback drag-window();
     callback resize-window(int);
+
+    // Account
+    in property <string> user-name;
+    in property <string> user-handle;
+    in property <string> user-avatar;
+    in property <bool> signed-in;
+    in property <string> downloads-count;
+    callback sign-in();
+    callback toggle-theme();
 
     // Page
     in property <int> tab;
@@ -111,10 +198,12 @@ export component App inherits Window {
     in property <string> notice;
     in property <string> update-text;
     out property <length> page-width: page.width;
+    out property <length> panel-width: root.width - root.side-width - 14px - full-left - 14px - 14px;
     in-out property <length> scroll <=> list.content-y;
     callback navigate(int);
     callback go-back();
     callback act(int, string, int, length, length);
+    callback side-act(int, string, int, length, length);
     callback head(int);
     callback near-end();
     callback search-edited(string);
@@ -135,11 +224,13 @@ export component App inherits Window {
     in property <string> length-text;
     in property <bool> playing;
     in property <bool> buffering;
-    in property <int> mode;
+    in property <bool> shuffle;
+    in property <int> repeat;
     in-out property <float> volume;
     in property <bool> expanded;
     in property <int> panel;
     in property <[Block]> panel-blocks;
+    in property <[Block]> side-blocks;
     in property <[Lyric]> lyrics;
     in property <bool> synced;
     in property <string> lyrics-source;
@@ -147,7 +238,8 @@ export component App inherits Window {
     callback toggle-play();
     callback next();
     callback previous();
-    callback cycle-mode();
+    callback toggle-shuffle();
+    callback cycle-repeat();
     callback seek(float);
     callback set-volume(float, bool);
     callback expand(bool);
@@ -173,14 +265,25 @@ export component App inherits Window {
     callback dialog-button(int);
     in property <string> toast;
 
-    public function focus-search() { search.take-focus(); }
+    public function focus-search() {
+        if root.tab <= 1 { top-search.take-focus(); } else { search.take-focus(); }
+    }
 
     init => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
     property <bool> dark: Theme.dark;
     changed dark => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
 
+    // Layout (docs/design-kit.md, section 5)
     property <bool> narrow: self.width < 1000px;
-    property <length> bar-height: has-song ? 72px : 0px;
+    property <bool> queue-open: true;
+    property <bool> show-queue: has-song && self.width >= 1200px && queue-open && !expanded;
+    property <length> top-height: 56px;
+    property <length> bar-height: has-song ? 74px : 0px;
+    property <length> side-width: narrow ? 72px : 232px;
+    property <length> queue-width: show-queue ? 284px : 0px;
+    property <bool> top-search-shown: tab <= 1 && !expanded;
+    property <float> premute: 0.7;
+    property <length> full-left: max(360px, min((root.width - root.side-width) * 0.42, 560px));
     changed page-width => { self.width-changed(); }
 
     forward-focus: keys;
@@ -195,119 +298,197 @@ export component App inherits Window {
             if event.modifiers.control && event.text == Key.LeftArrow { root.previous(); return accept; }
             if event.text == Key.RightArrow { root.seek(root.position + 5); return accept; }
             if event.text == Key.LeftArrow { root.seek(root.position - 5); return accept; }
-            if event.modifiers.control && event.text == "f" { root.navigate(1); return accept; }
+            if event.modifiers.control && event.text == "k" { root.navigate(1); top-search.take-focus(); return accept; }
+            if event.modifiers.control && event.text == "f" {
+                if root.search-shown && root.tab > 1 { search.take-focus(); } else { root.navigate(1); top-search.take-focus(); }
+                return accept;
+            }
             return reject;
-        }
-    }
-
-    // ------------------------------------------------------------ title bar
-    title-bar := Rectangle {
-        x: 0;
-        y: 0;
-        height: 32px;
-        background: Theme.sidebar;
-        TouchArea {
-            property <bool> dragging;
-            pointer-event(event) => {
-                if event.button == PointerEventButton.left && event.kind == PointerEventKind.down { self.dragging = false; }
-            }
-            moved => {
-                if self.pressed && !self.dragging && (abs(self.mouse-x - self.pressed-x) > 3px || abs(self.mouse-y - self.pressed-y) > 3px) {
-                    self.dragging = true;
-                    root.drag-window();
-                }
-            }
-            double-clicked => { root.toggle-maximize(); }
-        }
-        HorizontalLayout {
-            alignment: space-between;
-            HorizontalLayout {
-                padding-left: 12px;
-                spacing: 8px;
-                alignment: start;
-                Image { source: @image-url("icon.svg"); width: 16px; height: 16px; y: (parent.height - self.height) / 2; }
-                Txt { text: "Relentless"; font-size: 12px; }
-                if root.can-go-back && !root.expanded: IconButton {
-                    icon: @image-url("icons/back.svg"); label: "Back"; size: 26px; glyph: 16px;
-                    y: (parent.height - self.height) / 2;
-                    clicked => { root.go-back(); }
-                }
-            }
-            HorizontalLayout {
-                alignment: end;
-                WindowButton { icon: @image-url("icons/win_min.svg"); label: "Minimize"; clicked => { root.minimize(); } }
-                WindowButton { icon: root.is-maximized ? @image-url("icons/win_restore.svg") : @image-url("icons/win_max.svg"); label: "Maximize"; clicked => { root.toggle-maximize(); } }
-                WindowButton { icon: @image-url("icons/win_close.svg"); label: "Close"; closes: true; clicked => { root.close-window(); } }
-            }
         }
     }
 
     // ------------------------------------------------------------ sidebar
     side := Rectangle {
         x: 0;
-        y: title-bar.height;
-        width: root.narrow ? 56px : 216px;
-        height: root.height - title-bar.height - root.bar-height;
-        background: Theme.sidebar;
-        Rectangle { x: parent.width - 1px; width: 1px; background: Theme.border; }
+        y: 0;
+        width: root.side-width;
+        height: root.height - root.bar-height;
+        background: Theme.sidebar-bg;
+        clip: true;
+        // The soft wave lines behind the lower half: a few small static paths.
+        Path { x: 0; y: 0; width: parent.width; height: parent.height; viewbox-width: 232; viewbox-height: 800; stroke: Theme.wave; stroke-width: 1px; commands: "M -10 520 C 40 470 110 540 250 360"; }
+        Path { x: 0; y: 0; width: parent.width; height: parent.height; viewbox-width: 232; viewbox-height: 800; stroke: Theme.wave; stroke-width: 1px; commands: "M -10 560 C 50 500 120 590 250 400"; }
+        Path { x: 0; y: 0; width: parent.width; height: parent.height; viewbox-width: 232; viewbox-height: 800; stroke: Theme.wave; stroke-width: 1px; commands: "M -10 600 C 60 540 130 640 250 440"; }
+        Path { x: 0; y: 0; width: parent.width; height: parent.height; viewbox-width: 232; viewbox-height: 800; stroke: Theme.wave; stroke-width: 1px; commands: "M -10 640 C 70 580 140 690 250 480"; }
+        HorizontalLayout {
+            x: 0;
+            y: 0;
+            height: root.top-height;
+            padding-left: root.narrow ? 0px : 20px;
+            spacing: 10px;
+            alignment: root.narrow ? center : start;
+            VerticalLayout {
+                alignment: center;
+                Image { source: @image-url("icon.svg"); width: 30px; height: 30px; }
+            }
+            if !root.narrow: Txt { text: "Relentless"; font-weight: 700; font-size: 16px; }
+        }
         VerticalLayout {
-            padding: 8px;
-            spacing: 2px;
+            x: 0;
+            y: root.top-height + 14px;
+            width: parent.width;
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 6px;
             NavItem { icon: @image-url("icons/home.svg"); text: "Home"; narrow: root.narrow; on: root.tab == 0; clicked => { root.navigate(0); } }
             NavItem { icon: @image-url("icons/search.svg"); text: "Search"; narrow: root.narrow; on: root.tab == 1; clicked => { root.navigate(1); } }
             NavItem { icon: @image-url("icons/library.svg"); text: "Library"; narrow: root.narrow; on: root.tab == 2; clicked => { root.navigate(2); } }
-            NavItem { icon: @image-url("icons/download.svg"); text: "Downloads"; narrow: root.narrow; on: root.tab == 3; clicked => { root.navigate(3); } }
+            NavItem { icon: @image-url("icons/download.svg"); text: "Downloads"; badge: root.downloads-count; narrow: root.narrow; on: root.tab == 3; clicked => { root.navigate(3); } }
             NavItem { icon: @image-url("icons/stats.svg"); text: "Stats"; narrow: root.narrow; on: root.tab == 4; clicked => { root.navigate(4); } }
-            Rectangle { vertical-stretch: 1; }
-            NavItem { icon: @image-url("icons/settings.svg"); text: "Settings"; narrow: root.narrow; on: root.tab == 5; clicked => { root.navigate(5); } }
         }
+        // Profile: who is signed in, and the way to Settings.
+        Rectangle {
+            x: 12px;
+            y: parent.height - self.height - 14px;
+            width: parent.width - 24px;
+            height: root.narrow ? 56px : 64px;
+            border-radius: 16px;
+            background: Theme.surface.with-alpha(0.55);
+            border-width: 1px;
+            border-color: root.tab == 5 ? Theme.green.with-alpha(0.55) : Theme.border;
+            TouchArea { clicked => { if root.signed-in || root.narrow { root.navigate(5); } else { root.sign-in(); } } }
+            HorizontalLayout {
+                padding-left: root.narrow ? 0px : 12px;
+                padding-right: 6px;
+                spacing: 10px;
+                alignment: root.narrow ? center : start;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 20px;
+                        background: Theme.surface-alt;
+                        clip: true;
+                        Icon { source: @image-url("icons/person.svg"); colorize: Theme.muted; width: 22px; height: 22px; }
+                        if root.signed-in && root.user-avatar != "": Cover { width: 40px; height: 40px; round: true; art: root.user-avatar; size: 80; }
+                    }
+                }
+                if !root.narrow: VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Txt { text: root.signed-in ? (root.user-name != "" ? root.user-name : "Signed in") : "Sign in"; font-weight: 600; }
+                    Txt { text: root.signed-in ? root.user-handle : "for your library"; color: Theme.muted; font-size: 12px; }
+                }
+                if !root.narrow: VerticalLayout {
+                    alignment: center;
+                    IconButton { icon: @image-url("icons/settings.svg"); label: "Settings"; on: root.tab == 5; clicked => { root.navigate(5); } }
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ top bar
+    TouchArea {
+        x: root.side-width;
+        y: 0;
+        width: root.width - root.side-width;
+        height: root.top-height;
+        property <bool> dragging;
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down { self.dragging = false; }
+        }
+        moved => {
+            if self.pressed && !self.dragging && (abs(self.mouse-x - self.pressed-x) > 3px || abs(self.mouse-y - self.pressed-y) > 3px) {
+                self.dragging = true;
+                root.drag-window();
+            }
+        }
+        double-clicked => { root.toggle-maximize(); }
+    }
+    if root.can-go-back && !root.expanded: IconButton {
+        x: root.side-width + 18px;
+        y: 10px;
+        icon: @image-url("icons/back.svg");
+        label: "Back";
+        solid: true;
+        clicked => { root.go-back(); }
+    }
+    top-search := Field {
+        x: root.side-width + 24px + (root.can-go-back ? 46px : 0px);
+        y: 8px;
+        width: root.top-search-shown ? max(220px, min(560px, root.width - root.side-width - 24px - 46px - 260px)) : 0px;
+        visible: root.top-search-shown;
+        hint: "Search for songs, artists, albums...";
+        key: "Ctrl + K";
+        text <=> root.search-text;
+        edited(t) => { root.search-edited(t); }
+        accepted(t) => { root.search-accepted(t); }
+        escaped => {
+            keys.focus();
+            root.suggestion(-1, false);
+        }
+    }
+    HorizontalLayout {
+        x: root.width - 46px * 3 - 36px - 12px;
+        y: 10px;
+        width: 36px;
+        height: 36px;
+        spacing: 8px;
+        alignment: end;
+        IconButton { icon: Theme.dark ? @image-url("icons/sun.svg") : @image-url("icons/moon.svg"); label: Theme.dark ? "Switch to the light theme" : "Switch to the dark theme"; size: 36px; clicked => { root.toggle-theme(); } }
+    }
+    HorizontalLayout {
+        x: root.width - 46px * 3;
+        y: 0;
+        height: 36px;
+        WindowButton { icon: @image-url("icons/win_min.svg"); label: "Minimize"; clicked => { root.minimize(); } }
+        WindowButton { icon: root.is-maximized ? @image-url("icons/win_restore.svg") : @image-url("icons/win_max.svg"); label: "Maximize"; clicked => { root.toggle-maximize(); } }
+        WindowButton { icon: @image-url("icons/win_close.svg"); label: "Close"; closes: true; clicked => { root.close-window(); } }
     }
 
     // ------------------------------------------------------------ page
     page := VerticalLayout {
-        x: side.width;
-        y: title-bar.height;
-        width: root.width - side.width;
-        height: side.height;
+        x: root.side-width;
+        y: root.top-height;
+        width: root.width - root.side-width - root.queue-width;
+        height: root.height - root.top-height - root.bar-height;
         if root.notice != "": Rectangle {
-            height: 32px;
+            height: 34px;
             background: Theme.surface-alt;
-            Txt { text: root.notice; x: 28px; width: parent.width - 56px; }
+            Txt { text: root.notice; x: 24px; width: parent.width - 48px; }
         }
         HorizontalLayout {
-            padding-left: 28px;
-            padding-right: 20px;
-            padding-top: 16px;
-            padding-bottom: 6px;
-            spacing: 8px;
+            padding-left: 24px;
+            padding-right: 16px;
+            padding-top: root.heading != "" || root.head-buttons.length > 0 ? 10px : 0px;
+            padding-bottom: root.heading != "" || root.head-buttons.length > 0 ? 6px : 0px;
+            spacing: 10px;
             VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
-                if root.heading != "": Heading { text: root.heading; font-size: 26px; font-weight: 700; }
+                if root.heading != "": Heading { text: root.heading; font-size: 32px; font-weight: 800; }
                 if root.subheading != "": Txt { text: root.subheading; color: Theme.muted; }
+            }
+            VerticalLayout {
+                alignment: center;
+                search := Field {
+                    visible: root.search-shown && root.tab > 1;
+                    width: root.search-shown && root.tab > 1 ? 300px : 0px;
+                    hint: root.search-hint;
+                    key: "Ctrl + F";
+                    text <=> root.search-text;
+                    edited(t) => { root.search-edited(t); }
+                    accepted(t) => { root.search-accepted(t); }
+                    escaped => {
+                        keys.focus();
+                        root.suggestion(-1, false);
+                    }
+                }
             }
             for b[i] in root.head-buttons: VerticalLayout {
                 alignment: center;
                 Pill { data: b; clicked => { root.head(i); } }
-            }
-        }
-        HorizontalLayout {
-            padding-left: 28px;
-            padding-right: 28px;
-            alignment: start;
-            height: root.search-shown ? 50px : 0px;
-            visible: root.search-shown;
-            search := Field {
-                width: min(620px, page.width - 56px);
-                y: 4px;
-                hint: root.search-hint;
-                text <=> root.search-text;
-                edited(t) => { root.search-edited(t); }
-                accepted(t) => { root.search-accepted(t); }
-                escaped => {
-                    keys.focus();
-                    root.suggestion(-1, false);
-                }
             }
         }
         list := BlockList {
@@ -320,43 +501,103 @@ export component App inherits Window {
             near-end => { root.near-end(); }
         }
         if root.update-text != "": Rectangle {
-            height: 44px;
+            height: 48px;
             background: Theme.surface-alt;
             HorizontalLayout {
-                padding-left: 28px;
+                padding-left: 24px;
                 padding-right: 12px;
                 spacing: 8px;
                 Txt { text: root.update-text; horizontal-stretch: 1; }
-                VerticalLayout { alignment: center; Pill { data: { text: "Download", primary: true }; clicked => { root.update-open(); } } }
-                IconButton { icon: @image-url("icons/close.svg"); label: "Hide until next time"; y: 5px; clicked => { root.update-hide(); } }
+                VerticalLayout { alignment: center; Pill { data: { text: "Download", primary: true }; height: 34px; clicked => { root.update-open(); } } }
+                VerticalLayout { alignment: center; IconButton { icon: @image-url("icons/close.svg"); label: "Hide until next time"; clicked => { root.update-hide(); } } }
             }
         }
     }
 
-    // Search suggestions float over the page.
-    if root.suggestions.length > 0 && root.search-shown: Rectangle {
-        x: search.absolute-position.x;
-        y: search.absolute-position.y + search.height + 4px;
-        width: min(620px, page.width - 56px);
-        height: root.suggestions.length * 34px + 8px;
+    // Search suggestions float over the page, under the top search box.
+    if root.suggestions.length > 0 && root.top-search-shown: Rectangle {
+        x: top-search.x;
+        y: top-search.y + top-search.height + 6px;
+        width: max(top-search.width, 320px);
+        height: root.suggestions.length * 40px + 12px;
         background: Theme.surface;
-        border-radius: 8px;
+        border-radius: 16px;
         border-width: 1px;
         border-color: Theme.border-strong;
         VerticalLayout {
-            padding: 4px;
+            padding: 6px;
             for s[i] in root.suggestions: Rectangle {
-                height: 34px;
-                border-radius: 4px;
+                height: 40px;
+                border-radius: 10px;
                 background: pick.has-hover ? Theme.surface-alt : transparent;
                 pick := TouchArea { clicked => { root.suggestion(i, true); } }
                 HorizontalLayout {
-                    padding-left: 10px;
-                    spacing: 10px;
-                    Icon { source: @image-url("icons/search.svg"); width: 17px; colorize: Theme.muted; y: (parent.height - self.height) / 2; }
+                    padding-left: 12px;
+                    spacing: 12px;
+                    VerticalLayout { alignment: center; Icon { source: @image-url("icons/search.svg"); width: 18px; colorize: Theme.muted; } }
                     Txt { text: s; horizontal-stretch: 1; }
-                    IconButton { icon: @image-url("icons/north_west.svg"); label: "Copy to the search box"; y: 2px; clicked => { root.suggestion(i, false); } }
+                    VerticalLayout { alignment: center; IconButton { icon: @image-url("icons/north_west.svg"); label: "Copy to the search box"; size: 30px; clicked => { root.suggestion(i, false); } } }
                 }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ player panel (right)
+    if root.show-queue: Rectangle {
+        x: root.width - 276px;
+        y: root.top-height;
+        width: 268px;
+        height: root.height - root.top-height - root.bar-height - 8px;
+        border-radius: 22px;
+        background: Theme.panel-bg;
+        border-width: 1px;
+        border-color: Theme.border;
+        clip: true;
+        VerticalLayout {
+            padding: 16px;
+            spacing: 4px;
+            HorizontalLayout {
+                alignment: center;
+                Cover { width: 140px; height: 140px; art: root.song-art; size: 280; radius: 14px; }
+            }
+            Rectangle { height: 8px; }
+            Heading { text: root.song-title; font-size: 18px; }
+            Txt {
+                text: root.song-artist;
+                color: Theme.muted;
+                TouchArea { clicked => { root.artist(); } }
+            }
+            Rectangle { height: 4px; }
+            Slider {
+                value: root.position;
+                maximum: root.length-seconds;
+                released(v) => { root.seek(v); }
+            }
+            HorizontalLayout {
+                Txt { text: root.position-text; color: Theme.muted; font-size: 12px; horizontal-stretch: 1; }
+                Txt { text: root.length-text; color: Theme.muted; font-size: 12px; horizontal-alignment: right; }
+            }
+            Transport {
+                shuffle: root.shuffle;
+                repeat: root.repeat;
+                playing: root.playing;
+                buffering: root.buffering;
+                play-size: 52px;
+                gap: 12px;
+                toggle-shuffle => { root.toggle-shuffle(); }
+                previous => { root.previous(); }
+                toggle-play => { root.toggle-play(); }
+                next => { root.next(); }
+                cycle-repeat => { root.cycle-repeat(); }
+            }
+            Rectangle { height: 8px; }
+            Heading { text: "Queue"; font-size: 18px; }
+            BlockList {
+                vertical-stretch: 1;
+                side: 0px;
+                compact: true;
+                blocks: root.side-blocks;
+                act(b, what, i, x, y) => { root.side-act(b, what, i, x, y); }
             }
         }
     }
@@ -365,70 +606,150 @@ export component App inherits Window {
     if root.expanded: full := Rectangle {
         property <int> shown: root.panel-id;
         changed shown => { panel-list.content-y = 0; lyric-flick.content-y = 0; }
-        x: 0;
-        y: title-bar.height;
-        width: root.width;
-        height: root.height - title-bar.height - root.bar-height;
+        x: root.side-width;
+        y: root.top-height;
+        width: root.width - root.side-width;
+        height: root.height - root.top-height - root.bar-height;
         background: Theme.bg;
         TouchArea { }
-        IconButton { x: 12px; y: 8px; icon: @image-url("icons/collapse.svg"); label: "Close player"; clicked => { root.expand(false); } }
-        property <length> art-size: min(self.width * 0.5 - 80px, self.height - 130px);
-        VerticalLayout {
-            x: 0;
-            width: parent.width * 0.5;
-            height: parent.height;
-            alignment: center;
-            spacing: 10px;
-            HorizontalLayout {
+        property <length> gap: 14px;
+        property <length> left-width: root.full-left;
+        // Left: the song.
+        left-card := Rectangle {
+            x: 14px;
+            y: 0;
+            width: full.left-width;
+            height: parent.height - 12px;
+            border-radius: 22px;
+            background: Theme.panel-bg;
+            border-width: 1px;
+            border-color: Theme.border;
+            clip: true;
+            property <length> art-size: max(160px, min(self.width - 40px, self.height - 260px));
+            VerticalLayout {
+                padding: 20px;
+                spacing: 6px;
                 alignment: center;
-                Cover { width: full.art-size; height: self.width; art: root.song-art; size: 720; }
-            }
-            Heading { text: root.song-title; horizontal-alignment: center; font-size: 22px; font-weight: 700; }
-            HorizontalLayout {
-                alignment: center;
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: left-card.art-size;
+                        height: self.width;
+                        Cover { width: 100%; height: 100%; art: root.song-art; size: 720; radius: 18px; }
+                        Rectangle {
+                            x: 12px;
+                            y: 12px;
+                            height: 30px;
+                            width: now.preferred-width + 44px;
+                            border-radius: 15px;
+                            background: Theme.bg.with-alpha(0.7);
+                            Icon { x: 12px; y: 6px; width: 18px; height: 18px; source: @image-url("icons/equalizer.svg"); colorize: Theme.green-text; }
+                            now := Txt { x: 34px; text: "Now Playing"; color: Theme.green-text; font-size: 13px; font-weight: 600; }
+                        }
+                        IconButton {
+                            x: parent.width - self.width - 12px;
+                            y: 12px;
+                            icon: @image-url("icons/collapse.svg");
+                            label: "Close player";
+                            solid: true;
+                            clicked => { root.expand(false); }
+                        }
+                    }
+                }
+                Rectangle { height: 8px; }
+                Heading { text: root.song-title; font-size: 24px; font-weight: 800; }
                 Txt {
                     text: root.song-artist;
                     color: Theme.muted;
-                    TouchArea { mouse-cursor: pointer; clicked => { root.artist(); } }
+                    font-size: 16px;
+                    TouchArea { clicked => { root.artist(); } }
+                }
+                Rectangle { height: 6px; }
+                Slider {
+                    value: root.position;
+                    maximum: root.length-seconds;
+                    released(v) => { root.seek(v); }
+                }
+                HorizontalLayout {
+                    Txt { text: root.position-text; color: Theme.muted; font-size: 12px; horizontal-stretch: 1; }
+                    Txt { text: root.length-text; color: Theme.muted; font-size: 12px; horizontal-alignment: right; }
+                }
+                Transport {
+                    shuffle: root.shuffle;
+                    repeat: root.repeat;
+                    playing: root.playing;
+                    buffering: root.buffering;
+                    play-size: 64px;
+                    gap: 24px;
+                    toggle-shuffle => { root.toggle-shuffle(); }
+                    previous => { root.previous(); }
+                    toggle-play => { root.toggle-play(); }
+                    next => { root.next(); }
+                    cycle-repeat => { root.cycle-repeat(); }
                 }
             }
         }
-        Rectangle {
-            x: full.width * 0.5;
-            y: 8px;
-            width: parent.width * 0.5 - 24px;
-            height: parent.height - 24px;
+        // Right: Up next, Lyrics, Related.
+        tabs-card := Rectangle {
+            x: 14px + full.left-width + full.gap;
+            y: 0;
+            width: parent.width - self.x - 14px;
+            height: parent.height - 12px;
             background: Theme.surface;
-            border-radius: 8px;
+            border-radius: 22px;
+            border-width: 1px;
+            border-color: Theme.border;
             clip: true;
             HorizontalLayout {
-                x: 0; y: 0; height: 46px; width: 100%;
-                for label[i] in ["UP NEXT", "LYRICS", "RELATED"]: Rectangle {
-                    Txt { text: label; horizontal-alignment: center; font-weight: 600; font-size: 12px; color: root.panel == i ? Theme.ink : Theme.muted; }
-                    Rectangle { y: parent.height - 2px; height: 2px; background: root.panel == i ? Theme.green : transparent; }
+                x: 0;
+                y: 0;
+                height: 54px;
+                width: 100%;
+                for label[i] in ["Up Next", "Lyrics", "Related"]: Rectangle {
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 8px;
+                        VerticalLayout {
+                            alignment: center;
+                            Icon {
+                                width: 20px;
+                                height: 20px;
+                                source: i == 0 ? @image-url("icons/playlist.svg") : i == 1 ? @image-url("icons/lyrics.svg") : @image-url("icons/radio.svg");
+                                colorize: root.panel == i ? Theme.green-text : Theme.muted;
+                            }
+                        }
+                        Txt { text: label; horizontal-alignment: center; font-weight: 600; font-size: 15px; color: root.panel == i ? Theme.green-text : Theme.muted; }
+                    }
+                    Rectangle { y: parent.height - 2px; height: 2px; background: root.panel == i ? Theme.green : Theme.border; }
                     TouchArea { clicked => { root.open-panel(i); } }
                 }
             }
             panel-list := BlockList {
-                x: 0; y: 50px; width: 100%; height: parent.height - 54px;
+                x: 0;
+                y: 58px;
+                width: 100%;
+                height: parent.height - 62px;
                 visible: root.panel != 1;
                 side: 12px;
                 blocks: root.panel-blocks;
                 act(b, what, i, x, y) => { root.panel-act(b, what, i, x, y); }
             }
             lyric-flick := ScrollView {
-                x: 0; y: 50px; width: 100%; height: parent.height - 54px;
+                x: 0;
+                y: 58px;
+                width: 100%;
+                height: parent.height - 62px;
                 visible: root.panel == 1;
                 content-width: self.visible-width;
                 VerticalLayout {
-                    padding: 20px;
-                    spacing: 10px;
+                    padding: 24px;
+                    spacing: 12px;
                     alignment: start;
                     for line[i] in root.lyrics: Txt {
                         text: line.text;
                         wrap: word-wrap;
-                        font-weight: 600;
-                        font-size: 22px;
+                        font-weight: 700;
+                        font-size: 24px;
                         color: !root.synced ? Theme.ink : line.current ? Theme.green-text : Theme.muted;
                         property <bool> current: line.current;
                         changed current => {
@@ -447,119 +768,142 @@ export component App inherits Window {
     // ------------------------------------------------------------ player bar
     if root.has-song: Rectangle {
         x: 0;
-        y: root.height - 72px;
+        y: root.height - 74px;
         width: root.width;
-        height: 72px;
-        background: Theme.surface;
+        height: 74px;
+        background: Theme.bar;
         Rectangle { y: 0; height: 1px; background: Theme.border; }
-        property <length> side-width: max(180px, self.width * 0.27);
+        property <length> left-width: root.narrow ? 220px : 300px;
+        property <length> right-width: root.narrow ? 140px : 250px;
+        // The song.
         Rectangle {
-            x: 14px;
-            width: parent.side-width;
+            x: 16px;
+            width: parent.left-width;
             TouchArea { clicked => { root.expand(!root.expanded); } }
             HorizontalLayout {
                 spacing: 12px;
-                VerticalLayout { alignment: center; Cover { width: 48px; height: 48px; art: root.song-art; size: 120; } }
+                VerticalLayout { alignment: center; Cover { width: 52px; height: 52px; art: root.song-art; size: 120; radius: 10px; } }
                 VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
                     Txt { text: root.song-title; font-weight: 600; }
-                    Txt { text: root.song-artist; color: Theme.muted; font-size: 12px; }
+                    Txt { text: root.song-artist; color: Theme.muted; font-size: 13px; }
                 }
+                VerticalLayout { alignment: center; IconButton { icon: @image-url("icons/more_h.svg"); label: "More"; clicked(x, y) => { root.song-menu(x, y); } } }
             }
         }
-        VerticalLayout {
-            x: parent.side-width + 28px;
-            width: parent.width - 2 * parent.side-width - 56px;
-            alignment: center;
-            spacing: 2px;
-            HorizontalLayout {
-                alignment: center;
-                spacing: 10px;
-                IconButton {
-                    icon: root.mode == 2 ? @image-url("icons/repeat.svg") : root.mode == 3 ? @image-url("icons/repeat_one.svg") : @image-url("icons/shuffle.svg");
-                    label: root.mode == 0 ? "Play in order" : root.mode == 1 ? "Shuffle" : root.mode == 2 ? "Repeat all" : "Repeat one";
-                    on: root.mode != 0;
-                    y: 3px;
-                    clicked => { root.cycle-mode(); }
-                }
-                IconButton { icon: @image-url("icons/previous.svg"); label: "Previous"; y: 3px; clicked => { root.previous(); } }
-                Rectangle {
-                    width: 34px;
-                    height: 34px;
-                    border-radius: 17px;
-                    background: play-area.has-hover ? Theme.green-pressed : Theme.green;
-                    opacity: root.buffering ? 0.55 : 1;
-                    accessible-role: button;
-                    accessible-label: root.playing ? "Pause" : "Play";
-                    Icon { source: root.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg"); colorize: Theme.on-green; width: 20px; height: 20px; }
-                    play-area := TouchArea { clicked => { root.toggle-play(); } }
-                }
-                IconButton { icon: @image-url("icons/next.svg"); label: "Next"; y: 3px; clicked => { root.next(); } }
-                IconButton { icon: @image-url("icons/lyrics.svg"); label: "Lyrics"; y: 3px; on: root.expanded && root.panel == 1; clicked => { root.open-panel(1); } }
+        // Progress with the transport sitting on its line.
+        Rectangle {
+            x: parent.left-width + 40px;
+            width: parent.width - parent.left-width - parent.right-width - 56px;
+            bar := Slider {
+                y: 21px;
+                width: 100%;
+                value: root.position;
+                maximum: root.length-seconds;
+                released(v) => { root.seek(v); }
             }
-            HorizontalLayout {
-                spacing: 8px;
-                Txt { text: bar.dragging ? "" : root.position-text; color: Theme.muted; font-size: 12px; width: 40px; horizontal-alignment: right; }
-                bar := Slider {
-                    horizontal-stretch: 1;
-                    value: root.position;
-                    maximum: root.length-seconds;
-                    released(v) => { root.seek(v); }
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: 6px;
+                width: 292px;
+                height: 48px;
+                background: Theme.bar;
+                Transport {
+                    shuffle: root.shuffle;
+                    repeat: root.repeat;
+                    playing: root.playing;
+                    buffering: root.buffering;
+                    accent: true;
+                    play-size: 48px;
+                    gap: 14px;
+                    toggle-shuffle => { root.toggle-shuffle(); }
+                    previous => { root.previous(); }
+                    toggle-play => { root.toggle-play(); }
+                    next => { root.next(); }
+                    cycle-repeat => { root.cycle-repeat(); }
                 }
-                Txt { text: root.length-text; color: Theme.muted; font-size: 12px; width: 40px; }
             }
+            Txt { x: 0; y: 52px; height: 18px; text: bar.dragging ? "" : root.position-text; color: Theme.muted; font-size: 12px; }
+            Txt { x: parent.width - 60px; y: 52px; height: 18px; width: 60px; text: root.length-text; color: Theme.muted; font-size: 12px; horizontal-alignment: right; }
         }
+        // Volume and the views.
         HorizontalLayout {
-            x: parent.width - parent.side-width - 14px;
-            width: parent.side-width;
+            x: parent.width - parent.right-width - 12px;
+            width: parent.right-width;
             alignment: end;
             spacing: 6px;
-            if !root.narrow: Icon { source: @image-url("icons/volume.svg"); colorize: Theme.muted; y: (parent.height - self.height) / 2; }
-            if !root.narrow: Slider {
-                width: 100px;
-                y: (parent.height - self.height) / 2;
-                value: root.volume;
-                moved(v) => { root.set-volume(v, false); }
-                released(v) => { root.set-volume(v, true); }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: root.volume <= 0 ? @image-url("icons/volume_off.svg") : @image-url("icons/volume.svg");
+                    label: root.volume <= 0 ? "Unmute" : "Mute";
+                    clicked => {
+                        if root.volume > 0 { root.premute = root.volume; root.set-volume(0, true); } else { root.set-volume(max(0.3, root.premute), true); }
+                    }
+                }
             }
-            IconButton { icon: @image-url("icons/more.svg"); label: "More"; y: (parent.height - self.height) / 2; clicked(x, y) => { root.song-menu(x, y); } }
-            IconButton { icon: root.expanded ? @image-url("icons/collapse.svg") : @image-url("icons/chevron.svg"); label: "Player"; y: (parent.height - self.height) / 2; clicked => { root.expand(!root.expanded); } }
+            if !root.narrow: VerticalLayout {
+                alignment: center;
+                Slider {
+                    width: 100px;
+                    value: root.volume;
+                    moved(v) => { root.set-volume(v, false); }
+                    released(v) => { root.set-volume(v, true); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: @image-url("icons/playlist.svg");
+                    label: "Queue";
+                    on: root.show-queue || (root.expanded && root.panel == 0);
+                    clicked => { if root.width >= 1200px && !root.expanded { root.queue-open = !root.queue-open; } else { root.open-panel(0); } }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton { icon: @image-url("icons/lyrics.svg"); label: "Lyrics"; on: root.expanded && root.panel == 1; clicked => { root.open-panel(1); } }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton { icon: @image-url("icons/expand.svg"); label: "Full player"; on: root.expanded; clicked => { root.expand(!root.expanded); } }
+            }
         }
     }
 
     // ------------------------------------------------------------ toast, menu, dialog
     if root.toast != "": Rectangle {
         x: (root.width - self.width) / 2;
-        y: root.height - root.bar-height - 60px;
-        width: min(root.width - 40px, toast-text.preferred-width + 36px);
-        height: 36px;
-        border-radius: 6px;
+        y: root.height - root.bar-height - 64px;
+        width: min(root.width - 40px, toast-text.preferred-width + 44px);
+        height: 42px;
+        border-radius: 21px;
         background: Theme.ink;
-        toast-text := Txt { x: 18px; width: parent.width - 36px; text: root.toast; color: Theme.bg; horizontal-alignment: center; }
+        toast-text := Txt { x: 22px; width: parent.width - 44px; text: root.toast; color: Theme.bg; horizontal-alignment: center; }
     }
 
     if root.menu.length > 0: TouchArea {
         pointer-event(event) => { if event.kind == PointerEventKind.down { root.menu-pick(-1); } }
         Rectangle {
-            width: 224px;
-            height: root.menu.length * 32px + 8px;
+            width: 240px;
+            height: root.menu.length * 40px + 12px;
             x: max(8px, min(root.menu-x, root.width - self.width - 8px));
             y: max(8px, min(root.menu-y, root.height - self.height - 8px));
             background: Theme.surface;
-            border-radius: 8px;
+            border-radius: 14px;
             border-width: 1px;
             border-color: Theme.border-strong;
             VerticalLayout {
-                padding: 4px;
+                padding: 6px;
                 for item[i] in root.menu: Rectangle {
-                    height: 32px;
-                    border-radius: 4px;
+                    height: 40px;
+                    border-radius: 10px;
                     background: choose.has-hover ? Theme.surface-alt : transparent;
                     HorizontalLayout {
                         padding-left: 12px;
                         spacing: 12px;
-                        Icon { source: item.icon; width: 18px; y: (parent.height - self.height) / 2; }
+                        VerticalLayout { alignment: center; Icon { source: item.icon; width: 18px; } }
                         Txt { text: item.text; horizontal-stretch: 1; }
                     }
                     choose := TouchArea { clicked => { root.menu-pick(i); } }
@@ -572,17 +916,17 @@ export component App inherits Window {
         background: Theme.overlay;
         TouchArea { }
         Rectangle {
-            width: 420px;
+            width: 460px;
             height: box.preferred-height;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            background: Theme.bg;
-            border-radius: 8px;
+            background: Theme.surface;
+            border-radius: 22px;
             border-width: 1px;
             border-color: Theme.border-strong;
             box := VerticalLayout {
-                padding: 20px;
-                spacing: 12px;
+                padding: 24px;
+                spacing: 14px;
                 Heading { text: root.dialog-title; }
                 if root.dialog-body != "": Txt { text: root.dialog-body; color: Theme.muted; wrap: word-wrap; }
                 if root.dialog-input: Field {
@@ -592,25 +936,25 @@ export component App inherits Window {
                     accepted => { root.dialog-button(root.dialog-buttons.length - 1); }
                 }
                 if root.dialog-rows.length > 0: ScrollView {
-                    height: min(320px, root.dialog-rows.length * 48px);
+                    height: min(336px, root.dialog-rows.length * 56px);
                     content-width: self.visible-width;
                     VerticalLayout {
                         for row[i] in root.dialog-rows: Rectangle {
-                            height: 48px;
-                            border-radius: 6px;
+                            height: 56px;
+                            border-radius: 12px;
                             background: row.selected ? Theme.green-soft : choose-row.has-hover ? Theme.surface-alt : transparent;
                             HorizontalLayout {
                                 padding-left: 8px;
                                 padding-right: 12px;
                                 spacing: 12px;
-                                VerticalLayout { alignment: center; Cover { width: 40px; height: 40px; art: row.art; size: 80; round: row.round; } }
+                                VerticalLayout { alignment: center; Cover { width: 42px; height: 42px; art: row.art; size: 84; round: row.round; radius: 8px; } }
                                 VerticalLayout {
                                     alignment: center;
                                     horizontal-stretch: 1;
                                     Txt { text: row.title; font-weight: 600; }
                                     if row.subtitle != "": Txt { text: row.subtitle; color: Theme.muted; font-size: 12px; }
                                 }
-                                if row.selected: Icon { source: @image-url("icons/check.svg"); colorize: Theme.green-text; y: (parent.height - self.height) / 2; }
+                                if row.selected: VerticalLayout { alignment: center; Icon { source: @image-url("icons/check.svg"); colorize: Theme.green-text; } }
                             }
                             choose-row := TouchArea { clicked => { root.dialog-row(i); } }
                         }
@@ -618,7 +962,8 @@ export component App inherits Window {
                 }
                 HorizontalLayout {
                     alignment: end;
-                    spacing: 8px;
+                    spacing: 10px;
+                    padding-top: 6px;
                     for b[i] in root.dialog-buttons: Pill { data: b; clicked => { root.dialog-button(i); } }
                 }
             }

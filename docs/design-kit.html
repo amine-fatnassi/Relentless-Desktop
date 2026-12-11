@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Relentless design kit</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg:#0d1011; --surface:#14181a; --alt:#1b2124; --green:#2fdc88; --gtext:#4be39b; --soft:#2fdc8826;
+    --ink:#f2f5f4; --muted:#99a5a2; --line:#1f2629; --line2:#2d353a; --ong:#04130c;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 "Segoe UI",system-ui,sans-serif; }
+  main { max-width:1100px; margin:0 auto; padding:48px 24px 96px; }
+  h1 { font-size:34px; margin:0 0 4px; }
+  h2 { font-size:20px; margin:48px 0 14px; }
+  p.lead { color:var(--muted); margin:0 0 8px; max-width:70ch; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:12px; }
+  .sw { border:1px solid var(--line); border-radius:14px; overflow:hidden; background:var(--surface); }
+  .sw i { display:block; height:64px; }
+  .sw b { display:block; padding:10px 12px 0; font-size:14px; }
+  .sw span { display:block; padding:0 12px 10px; color:var(--muted); font-size:12px; }
+  .row { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+  .pill { height:38px; padding:0 18px; border-radius:19px; display:inline-flex; align-items:center; font-weight:600; background:var(--alt); border:1px solid var(--line2); }
+  .pill.on { background:var(--green); color:var(--ong,#04130c); border-color:transparent; }
+  .type div { display:flex; align-items:baseline; gap:18px; padding:8px 0; border-bottom:1px solid var(--line); }
+  .type small { width:150px; color:var(--muted); flex:none; }
+  /* wireframe of the window */
+  .win { display:grid; grid-template-columns:232px 1fr 284px; grid-template-rows:56px 1fr 74px; gap:0; height:520px;
+         border:1px solid var(--line2); border-radius:14px; overflow:hidden; font-size:12px; }
+  .win > div { padding:10px 12px; position:relative; }
+  .side { grid-row:1/3; background:linear-gradient(180deg,#0d0e0f,#0b2520); }
+  .top { border-bottom:1px solid var(--line); display:flex; align-items:center; gap:10px; }
+  .top .search { height:30px; width:60%; border-radius:15px; background:var(--surface); border:1px solid var(--line); display:flex; align-items:center; padding:0 12px; color:var(--muted); }
+  .page { display:flex; flex-direction:column; gap:10px; }
+  .hero { height:110px; border-radius:16px; background:linear-gradient(90deg,#0d1011,#14392c); padding:14px; display:flex; flex-direction:column; justify-content:center; gap:6px; }
+  .cards { display:flex; gap:10px; } .cards span { flex:1; height:80px; border-radius:10px; background:var(--alt); }
+  .queue { grid-row:1/3; background:linear-gradient(180deg,#0e211c,#131518); border-left:1px solid var(--line); }
+  .bar { grid-column:1/4; border-top:1px solid var(--line); background:#0d0f10; display:flex; align-items:center; justify-content:center; gap:14px; }
+  .nav { height:30px; border-radius:10px; display:flex; align-items:center; padding:0 10px; margin-bottom:6px; }
+  .nav.on { background:var(--soft); border:1px solid #2fdc8866; }
+  .dot { width:34px; height:34px; border-radius:50%; background:var(--green); }
+  code { background:var(--alt); padding:1px 6px; border-radius:6px; }
+  table { border-collapse:collapse; width:100%; } td,th { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); } th { color:var(--muted); font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Relentless design kit</h1>
+  <p class="lead">The visual companion to <code>design-kit.md</code>. Every value here is a token in <code>native/ui/base.slint</code>; change it there and the whole app follows.</p>
+
+  <h2>Colour (dark)</h2>
+  <div class="grid">
+    <div class="sw"><i style="background:#0d1011"></i><b>bg</b><span>#0d1011 · window, page</span></div>
+    <div class="sw"><i style="background:#14181a"></i><b>surface</b><span>#14181a · cards, rows, search</span></div>
+    <div class="sw"><i style="background:#1b2124"></i><b>surface-alt</b><span>#1b2124 · hover, chips</span></div>
+    <div class="sw"><i style="background:linear-gradient(180deg,#0d0e0f,#0b2520)"></i><b>sidebar</b><span>#0d0e0f → #0b2520</span></div>
+    <div class="sw"><i style="background:linear-gradient(180deg,#0e211c,#131518)"></i><b>panel</b><span>#0e211c → #131518</span></div>
+    <div class="sw"><i style="background:#2fdc88"></i><b>green</b><span>#2fdc88 · play, progress, active</span></div>
+    <div class="sw"><i style="background:#4be39b"></i><b>green-text</b><span>#4be39b · green text, icons</span></div>
+    <div class="sw"><i style="background:#2fdc8826;border-bottom:1px solid #2fdc88"></i><b>green-soft</b><span>#2fdc88 at 15% · current row, active nav</span></div>
+    <div class="sw"><i style="background:#f2f5f4"></i><b>ink</b><span>#f2f5f4 · main text</span></div>
+    <div class="sw"><i style="background:#99a5a2"></i><b>muted</b><span>#99a5a2 · secondary text</span></div>
+    <div class="sw"><i style="background:#2d353a"></i><b>border-strong</b><span>#2d353a · chips, outlines</span></div>
+    <div class="sw"><i style="background:#fafafa"></i><b>white-button</b><span>#fafafa · big play button</span></div>
+  </div>
+
+  <h2>Colour (light)</h2>
+  <div class="grid">
+    <div class="sw"><i style="background:#f3f6f5"></i><b>bg</b><span>#f3f6f5</span></div>
+    <div class="sw"><i style="background:#ffffff"></i><b>surface</b><span>#ffffff</span></div>
+    <div class="sw"><i style="background:#e7eeeb"></i><b>surface-alt</b><span>#e7eeeb</span></div>
+    <div class="sw"><i style="background:linear-gradient(180deg,#eef3f1,#d9efe4)"></i><b>sidebar</b><span>#eef3f1 → #d9efe4</span></div>
+    <div class="sw"><i style="background:#1fc474"></i><b>green</b><span>#1fc474</span></div>
+    <div class="sw"><i style="background:#0e7c44"></i><b>green-text</b><span>#0e7c44</span></div>
+    <div class="sw"><i style="background:#101a17"></i><b>ink</b><span>#101a17</span></div>
+    <div class="sw"><i style="background:#5a6b66"></i><b>muted</b><span>#5a6b66</span></div>
+  </div>
+
+  <h2>Type (Segoe UI)</h2>
+  <div class="type">
+    <div><small>Hero 46 / 800</small><span style="font-size:46px;font-weight:800">Song title</span></div>
+    <div><small>Page title 32 / 800</small><span style="font-size:32px;font-weight:800">Library</span></div>
+    <div><small>Section 20 / 700</small><span style="font-size:20px;font-weight:700">Recently played</span></div>
+    <div><small>Body strong 14 / 600</small><span style="font-weight:600">Card and row titles</span></div>
+    <div><small>Caption 12 / 400</small><span style="font-size:12px;color:var(--muted)">Artists, durations, hints</span></div>
+  </div>
+
+  <h2>Controls</h2>
+  <div class="row">
+    <span class="pill on">Play Now</span><span class="pill">Refresh</span><span class="pill on">Playlists</span><span class="pill">Albums</span>
+    <span class="dot"></span><span class="dot" style="background:#fafafa"></span>
+  </div>
+
+  <h2>Layout</h2>
+  <p class="lead">Window 1440 × 860 by default (minimum 900 × 600). Under 1200 px the queue panel hides; under 1000 px the sidebar collapses to icons (72 px).</p>
+  <div class="win">
+    <div class="side"><b>Relentless</b><br><br>
+      <div class="nav on">Home</div><div class="nav">Search</div><div class="nav">Library</div><div class="nav">Downloads</div><div class="nav">Stats</div>
+    </div>
+    <div class="top"><div class="search">Search for songs, artists, albums…   Ctrl + K</div></div>
+    <div class="queue" style="grid-row:1/3">
+      <b>Now Playing</b><br><br>cover · title · artist<br>progress · shuffle ◂ ⏯ ▸ repeat<br><br><b>Queue</b><br>rows, current one tinted green
+    </div>
+    <div class="page">
+      <b style="font-size:22px">Home</b>
+      <div class="hero"><span style="color:var(--gtext)">● Now Playing</span><b style="font-size:24px">Song title</b><span class="pill on" style="width:96px">Play Now</span></div>
+      <b>Recently played</b>
+      <div class="cards"><span></span><span></span><span></span><span></span></div>
+    </div>
+    <div class="bar">song · progress line with the transport on it · volume, queue, lyrics, full player</div>
+  </div>
+
+  <h2>Rules</h2>
+  <table>
+    <tr><th>Do</th><th>Don’t</th></tr>
+    <tr><td>One accent colour, for what you can act on or what plays</td><td>Add a second accent</td></tr>
+    <tr><td>Big radii: 22 panels, 14 cards, pills for buttons</td><td>Hard 1 px boxes</td></tr>
+    <tr><td>Static gradients and paths</td><td>Animation or blur while idle</td></tr>
+    <tr><td>Draw a control only when a feature is behind it</td><td>Hearts, cast, bell as decoration</td></tr>
+  </table>
+</main>
+</body>
+</html>

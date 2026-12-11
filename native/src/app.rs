@@ -84,6 +84,8 @@ pub enum CardRef {
     Saved(String),
     Group(String),
     Artist(String),
+    /// The tile at the start of Playlists that makes a new one.
+    NewPlaylist,
 }
 
 pub enum Act {
@@ -92,6 +94,8 @@ pub enum Act {
     Cards(Vec<CardRef>),
     Buttons(Vec<Run>),
     Arrows(String, usize),
+    /// The banner on Home: the songs or collections it pages through.
+    Hero(Vec<Item>),
 }
 
 pub struct Row {
@@ -118,6 +122,8 @@ pub struct State {
     model: Rc<VecModel<Block>>,
     pub panel_rows: Vec<Row>,
     panel_model: Rc<VecModel<Block>>,
+    pub side_rows: Vec<Row>,
+    side_model: Rc<VecModel<Block>>,
     lyric_model: Rc<VecModel<Lyric>>,
     lyric_times: Vec<u64>,
     lyric_now: Option<usize>,
@@ -328,7 +334,20 @@ impl State {
 
     // ------------------------------------------------------------ search box
 
+    /// The search box in the top bar works from any page: typing takes you to Search.
+    fn to_search(&mut self, text: &str) -> bool {
+        if matches!(self.page().route, Route::Search | Route::Library | Route::Downloads) {
+            return false;
+        }
+        self.navigate(Route::Search);
+        self.ui.set_search_text(text.into());
+        true
+    }
+
     pub fn search_edited(&mut self, text: String) {
+        if !text.trim().is_empty() {
+            self.to_search(&text);
+        }
         match self.page().route {
             Route::Library => {
                 self.library_query = text;
@@ -380,6 +399,7 @@ impl State {
 
     pub fn search(&mut self, query: String) {
         let query = query.trim().to_string();
+        self.to_search(&query);
         self.typing += 1;
         self.debounce.stop();
         self.set_suggestions(vec![]);
@@ -414,8 +434,14 @@ impl State {
 
     // ------------------------------------------------------------ clicks on rows
 
-    fn act(&mut self, panel: bool, block: i32, what: &str, index: i32, x: f32, y: f32) {
-        let rows = if panel { &self.panel_rows } else { &self.rows };
+    /// `which`: 0 the page, 1 the tabs of the full player, 2 the queue beside the player.
+    fn act(&mut self, which: u8, block: i32, what: &str, index: i32, x: f32, y: f32) {
+        let panel = which == 1;
+        let rows = match which {
+            1 => &self.panel_rows,
+            2 => &self.side_rows,
+            _ => &self.rows,
+        };
         let Some(row) = rows.get(block as usize) else { return };
         match &row.act {
             Act::Song(song) => {
@@ -441,6 +467,22 @@ impl State {
                     self.show_panel();
                 } else {
                     self.render();
+                }
+            }
+            Act::Hero(items) => {
+                let items = items.clone();
+                let at = self.data().offsets.get("hero").copied().unwrap_or(0).clamp(0, items.len() as i32 - 1) as usize;
+                match index {
+                    0 | 1 => {
+                        if let Some(item) = items.get(at).cloned() {
+                            crate::actions::card(self, CardRef::Item(item), if index == 0 { "card-play" } else { "card-menu" }, x, y);
+                        }
+                    }
+                    _ => {
+                        let n = items.len() as i32;
+                        self.data().offsets.insert("hero".into(), (at as i32 + if index == 2 { n - 1 } else { 1 }) % n);
+                        self.render();
+                    }
                 }
             }
             Act::None => {}
@@ -530,7 +572,9 @@ impl State {
             ui.set_length_text(clock(song.duration_sec as u64).into());
         }
         ui.set_playing(self.player.playing());
-        ui.set_mode(self.player.mode);
+        ui.set_shuffle(self.player.shuffled);
+        ui.set_repeat(self.player.repeat);
+        self.show_side();
         self.show_position();
 
         if let (Some(media), Some(song)) = (&mut self.media, &song) {
@@ -649,6 +693,25 @@ impl State {
         self.show_panel();
     }
 
+    /// The queue beside the player: what plays now and what follows.
+    fn show_side(&mut self) {
+        let rows = crate::pages::side(self);
+        sync(&self.side_model, &rows);
+        self.side_rows = rows;
+    }
+
+    /// The account in the sidebar and the count on Downloads.
+    pub fn show_account(&mut self) {
+        let account = self.core.store.account();
+        let signed = account.signed_in();
+        self.ui.set_signed_in(signed);
+        self.ui.set_user_name(account.name.as_str().into());
+        self.ui.set_user_handle(account.email.as_str().into());
+        self.ui.set_user_avatar(if signed { account.avatar.as_str().into() } else { SharedString::new() });
+        let done = self.core.store.data().downloads.values().filter(|d| d.done).count();
+        self.ui.set_downloads_count(if done == 0 { SharedString::new() } else { done.to_string().into() });
+    }
+
     pub fn show_panel(&mut self) {
         if self.panel != 1 {
             let rows = crate::pages::panel(self);
@@ -714,6 +777,7 @@ impl State {
 
     fn downloads_changed(&mut self) {
         self.read_marks();
+        self.show_account();
         self.render();
     }
 
@@ -822,7 +886,8 @@ pub fn send(command: Command) {
 }
 
 pub fn start() -> Result<(), String> {
-    if !platform::single_instance("com.relentless.desktop", || send(Command::Show)) {
+    // A copy with its own data folder (tests, trying a build) runs beside the installed one.
+    if std::env::var_os("RELENTLESS_DATA").is_none() && !platform::single_instance("com.relentless.desktop", || send(Command::Show)) {
         return Ok(());
     }
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().map_err(|e| e.to_string())?;
@@ -861,7 +926,9 @@ pub fn start() -> Result<(), String> {
 
     let model_main: Rc<VecModel<Block>> = Rc::default();
     let model_panel: Rc<VecModel<Block>> = Rc::default();
+    let model_side: Rc<VecModel<Block>> = Rc::default();
     let model_lyrics: Rc<VecModel<Lyric>> = Rc::default();
+    ui.set_side_blocks(model_side.clone().into());
     ui.set_blocks(model_main.clone().into());
     ui.set_panel_blocks(model_panel.clone().into());
     ui.set_lyrics(model_lyrics.clone().into());
@@ -882,6 +949,8 @@ pub fn start() -> Result<(), String> {
         model: model_main,
         panel_rows: vec![],
         panel_model: model_panel,
+        side_rows: vec![],
+        side_model: model_side,
         lyric_model: model_lyrics,
         lyric_times: vec![],
         lyric_now: None,
@@ -925,6 +994,7 @@ pub fn start() -> Result<(), String> {
     connect(&ui);
     with(|s| {
         s.read_marks();
+        s.show_account();
         s.apply_theme();
         s.navigate(Route::Home);
     });
@@ -950,8 +1020,9 @@ pub fn start() -> Result<(), String> {
 fn connect(ui: &App) {
     ui.on_navigate(|tab| with(move |s| s.navigate(TABS.get(tab as usize).cloned().unwrap_or(Route::Home))));
     ui.on_go_back(|| with(|s| s.back()));
-    ui.on_act(|b, what, i, x, y| with(move |s| s.act(false, b, &what, i, x, y)));
-    ui.on_panel_act(|b, what, i, x, y| with(move |s| s.act(true, b, &what, i, x, y)));
+    ui.on_act(|b, what, i, x, y| with(move |s| s.act(0, b, &what, i, x, y)));
+    ui.on_panel_act(|b, what, i, x, y| with(move |s| s.act(1, b, &what, i, x, y)));
+    ui.on_side_act(|b, what, i, x, y| with(move |s| s.act(2, b, &what, i, x, y)));
     ui.on_head(|i| {
         with(move |s| {
             if let Some(r) = s.head.get(i as usize).cloned() {
@@ -978,7 +1049,17 @@ fn connect(ui: &App) {
     ui.on_toggle_play(|| with(|s| player::toggle(s)));
     ui.on_next(|| with(|s| player::next(s)));
     ui.on_previous(|| with(|s| player::previous(s)));
-    ui.on_cycle_mode(|| with(|s| player::cycle_mode(s)));
+    ui.on_toggle_shuffle(|| with(|s| player::toggle_shuffle(s)));
+    ui.on_cycle_repeat(|| with(|s| player::cycle_repeat(s)));
+    ui.on_toggle_theme(|| {
+        with(|s| {
+            let dark = s.ui.global::<Theme>().get_dark();
+            s.core.store.update(|d| d.settings.theme = if dark { "light" } else { "dark" }.into());
+            s.apply_theme();
+            s.render();
+        })
+    });
+    ui.on_sign_in(|| with(|s| crate::actions::sign_in(s)));
     ui.on_seek(|seconds| with(move |s| player::seek(s, (seconds.max(0.0) * 1000.0) as u64)));
     ui.on_set_volume(|v, done| {
         with(move |s| {

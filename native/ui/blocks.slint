@@ -1,17 +1,19 @@
 // A page is a list of blocks; only the ones on screen exist.
 import { ListView } from "std-widgets.slint";
-import { Theme, Cell, Btn, Block, Txt, Heading, Icon, Cover, IconButton, Pill } from "base.slint";
+import { Theme, Covers, Cell, Btn, Block, Txt, Heading, Icon, Cover, IconButton, Pill } from "base.slint";
 
 component SongRow inherits Rectangle {
     in property <Block> data;
+    /// The queue beside the player: no durations.
+    in property <bool> compact;
     callback act(string, int, length, length);
     property <Cell> cell: data.cell;
     property <bool> hovered: area.has-hover;
     changed hovered => {
         if root.hovered { root.act("hover", 0, 0, 0); }
     }
-    height: 48px;
-    border-radius: 6px;
+    height: 52px;
+    border-radius: 14px;
     background: cell.selected || cell.current ? Theme.green-soft : area.has-hover ? Theme.surface-alt : transparent;
     border-width: cell.selected ? 1px : 0;
     border-color: Theme.green;
@@ -27,8 +29,8 @@ component SongRow inherits Rectangle {
         }
     }
     HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 4px;
+        padding-left: 10px;
+        padding-right: 8px;
         spacing: 12px;
         if data.draggable: Rectangle {
             width: 18px;
@@ -37,15 +39,15 @@ component SongRow inherits Rectangle {
                 mouse-cursor: move;
                 pointer-event(event) => {
                     if event.kind == PointerEventKind.up {
-                        root.act("drop", round((self.mouse-y - self.pressed-y) / 48px), 0, 0);
+                        root.act("drop", round((self.mouse-y - self.pressed-y) / 52px), 0, 0);
                     }
                 }
             }
         }
-        if cell.number != "": Txt { text: cell.number; width: 28px; color: Theme.muted; horizontal-alignment: center; }
-        if cell.number == "": VerticalLayout {
+        if cell.number != "": Txt { text: cell.number; width: 22px; color: cell.current ? Theme.green-text : Theme.muted; font-size: 13px; horizontal-alignment: center; }
+        VerticalLayout {
             alignment: center;
-            Cover { width: 36px; height: 36px; art: cell.art; size: 96; }
+            Cover { width: 40px; height: 40px; art: cell.art; size: 96; radius: 8px; }
         }
         VerticalLayout {
             alignment: center;
@@ -56,14 +58,16 @@ component SongRow inherits Rectangle {
         if cell.mark == 1: Icon { source: @image-url("icons/check_circle.svg"); colorize: Theme.green-text; width: 16px; y: (parent.height - self.height) / 2; }
         if cell.mark == 2: IconButton { icon: @image-url("icons/retry.svg"); label: "Retry download"; y: (parent.height - self.height) / 2; clicked => { root.act("retry", 0, 0, 0); } }
         if cell.mark == 3: Txt { text: cell.percent; color: Theme.muted; font-size: 12px; }
-        Txt { text: cell.note; color: Theme.muted; width: 52px; horizontal-alignment: right; }
-        menu := IconButton { icon: @image-url("icons/more.svg"); label: "More"; opacity: area.has-hover || cell.selected ? 1 : 0; y: (parent.height - self.height) / 2; clicked(x, y) => { root.act("menu", 0, x, y); } }
+        if !root.compact: Txt { text: cell.note; color: Theme.muted; font-size: 13px; width: 48px; horizontal-alignment: right; }
+        if cell.current: Icon { source: @image-url("icons/equalizer.svg"); colorize: Theme.green-text; width: 18px; y: (parent.height - self.height) / 2; }
+        if !root.compact: IconButton { icon: @image-url("icons/more.svg"); label: "More"; opacity: area.has-hover || cell.selected ? 1 : 0; y: (parent.height - self.height) / 2; clicked(x, y) => { root.act("menu", 0, x, y); } }
     }
 }
 
 component Card inherits Rectangle {
     in property <Cell> cell;
     callback act(string, length, length);
+    property <bool> create: cell.note == "create";
     width: 168px;
     height: 224px;
     area := TouchArea {
@@ -77,7 +81,7 @@ component Card inherits Rectangle {
             }
         }
     }
-    art := Cover {
+    if !create: Cover {
         x: 0;
         y: 0;
         width: 168px;
@@ -88,6 +92,20 @@ component Card inherits Rectangle {
         border-width: cell.selected ? 3px : 0;
         border-color: Theme.green;
     }
+    if create: Rectangle {
+        x: 0; y: 0; width: 168px; height: 168px;
+        border-radius: 14px;
+        background: area.has-hover ? Theme.surface-alt : Theme.surface;
+        border-width: 1px;
+        border-color: Theme.border;
+        VerticalLayout {
+            alignment: center;
+            spacing: 6px;
+            Icon { source: @image-url("icons/add.svg"); colorize: Theme.green-text; width: 44px; height: 44px; }
+            Txt { text: cell.title; font-weight: 700; horizontal-alignment: center; }
+            Txt { text: cell.subtitle; color: Theme.muted; font-size: 13px; horizontal-alignment: center; }
+        }
+    }
     if cell.mark == 1: Rectangle {
         x: 8px; y: 134px; width: 26px; height: 26px; border-radius: 13px; background: Theme.green;
         Icon { source: @image-url("icons/check.svg"); colorize: Theme.on-green; width: 16px; }
@@ -97,52 +115,120 @@ component Card inherits Rectangle {
         Txt { text: cell.percent; color: Theme.on-green; horizontal-alignment: center; font-size: 12px; }
     }
     if cell.playable && (area.has-hover || fab.has-hover): Rectangle {
-        x: 124px; y: 124px; width: 36px; height: 36px; border-radius: 18px; background: Theme.green;
+        x: 116px; y: 116px; width: 44px; height: 44px; border-radius: 22px; background: Theme.green;
         Icon { source: @image-url("icons/play.svg"); colorize: Theme.on-green; }
     }
     // Over the play button, whether or not it shows yet.
     fab := TouchArea {
-        x: 124px; y: 124px; width: 36px; height: 36px;
+        x: 116px; y: 116px; width: 44px; height: 44px;
         enabled: cell.playable;
         clicked => { root.act("card-play", 0, 0); }
     }
-    Txt {
+    if !create: Txt {
         x: 0; y: 176px; width: 168px; height: 22px;
         text: cell.title;
         font-weight: 600;
         horizontal-alignment: cell.round ? center : left;
     }
-    Txt {
+    if !create: Txt {
         x: 0; y: 198px; width: 168px; height: 20px;
         text: cell.subtitle;
         color: Theme.muted;
+        font-size: 13px;
         horizontal-alignment: cell.round ? center : left;
+    }
+}
+
+component Hero inherits Rectangle {
+    in property <Block> data;
+    callback act(string, int, length, length);
+    border-radius: 22px;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.surface;
+    clip: true;
+    Image {
+        width: 100%;
+        height: 100%;
+        image-fit: cover;
+        source: Covers.get(data.cell.art, 720, Covers.version);
+    }
+    Rectangle {
+        background: @linear-gradient(90deg, Theme.bg 0%, Theme.bg.with-alpha(0.92) 34%, Theme.bg.with-alpha(0.45) 62%, Theme.bg.with-alpha(0.0) 100%);
+    }
+    VerticalLayout {
+        x: 32px;
+        y: 0px;
+        width: parent.width * 0.62;
+        height: parent.height - 28px;
+        alignment: center;
+        spacing: 6px;
+        HorizontalLayout {
+            alignment: start;
+            Rectangle {
+                height: 30px;
+                width: tag.preferred-width + 48px;
+                border-radius: 15px;
+                background: Theme.green-soft;
+                Icon { x: 12px; y: 6px; width: 18px; height: 18px; source: @image-url("icons/equalizer.svg"); colorize: Theme.green-text; }
+                tag := Txt { x: 36px; text: data.cell.note; color: Theme.green-text; font-size: 13px; font-weight: 600; width: parent.width - 48px; }
+            }
+        }
+        Txt { text: data.title; font-size: 46px; font-weight: 800; height: 62px; }
+        Txt { text: data.subtitle; color: Theme.muted; font-size: 17px; height: 26px; }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 12px;
+            padding-top: 10px;
+            Pill { data: root.data.buttons[0]; height: 46px; clicked => { root.act("button", 0, 0, 0); } }
+            IconButton { icon: root.data.buttons[1].icon; label: "More"; solid: true; size: 46px; clicked(x, y) => { root.act("button", 1, x, y); } }
+        }
+    }
+    if data.buttons.length > 3: HorizontalLayout {
+        x: parent.width - 20px - 36px * 2 - 8px;
+        y: parent.height - 56px;
+        spacing: 8px;
+        IconButton { icon: @image-url("icons/chevron_left.svg"); label: "Previous"; solid: true; clicked => { root.act("button", 2, 0, 0); } }
+        IconButton { icon: @image-url("icons/chevron.svg"); label: "Next"; solid: true; clicked => { root.act("button", 3, 0, 0); } }
+    }
+    if data.values.length > 1: HorizontalLayout {
+        x: 32px;
+        y: parent.height - 26px;
+        spacing: 6px;
+        for v[i] in data.values: Rectangle {
+            width: i == data.offset ? 18px : 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: i == data.offset ? Theme.green : Theme.border-strong;
+        }
     }
 }
 
 component BlockView inherits Rectangle {
     in property <Block> data;
+    in property <bool> compact;
     callback act(string, int, length, length);
     property <int> kind: data.kind;
     // Cards that fit side by side; a longer row is paged with the arrows.
     property <int> fit: max(1, floor((self.width + 14px) / 182px));
 
-    height: kind == 0 ? 52px : kind == 1 ? 48px : kind == 2 ? 236px : kind == 3 ? 224px : kind == 4 || kind == 5 ? 48px
-        : kind == 6 ? 54px : kind == 7 ? 32px : kind == 8 ? 220px : kind == 9 ? 92px : kind == 10 ? 130px : 60px;
+    height: kind == 0 ? 56px : kind == 1 ? 52px : kind == 2 ? 236px : kind == 3 ? 232px : kind == 4 || kind == 5 ? 56px
+        : kind == 6 ? 72px : kind == 7 ? 32px : kind == 8 ? 220px : kind == 9 ? 100px : kind == 10 ? 130px : kind == 12 ? 262px : 60px;
 
     if kind == 0: HorizontalLayout {
-        padding-top: 12px;
-        spacing: 6px;
+        padding-top: 14px;
+        spacing: 8px;
         Heading { text: data.title; horizontal-stretch: 1; }
         for b[i] in data.buttons: VerticalLayout {
             alignment: center;
-            Pill { data: b; clicked => { root.act("button", i, 0, 0); } }
+            Pill { data: b; height: 34px; clicked => { root.act("button", i, 0, 0); } }
         }
-        if data.checked: IconButton { icon: @image-url("icons/back.svg"); label: "Scroll left"; y: (parent.height - self.height) / 2 + 6px; clicked => { root.act("left", 0, 0, 0); } }
-        if data.checked: IconButton { icon: @image-url("icons/chevron.svg"); label: "Scroll right"; y: (parent.height - self.height) / 2 + 6px; clicked => { root.act("right", 0, 0, 0); } }
+        if data.checked: IconButton { icon: @image-url("icons/chevron_left.svg"); label: "Scroll left"; solid: true; y: (parent.height - self.height) / 2 + 7px; clicked => { root.act("left", 0, 0, 0); } }
+        if data.checked: IconButton { icon: @image-url("icons/chevron.svg"); label: "Scroll right"; solid: true; y: (parent.height - self.height) / 2 + 7px; clicked => { root.act("right", 0, 0, 0); } }
     }
     if kind == 1: SongRow {
         data: root.data;
+        compact: root.compact;
         width: parent.width;
         act(what, i, x, y) => { root.act(what, i, x, y); }
     }
@@ -157,51 +243,59 @@ component BlockView inherits Rectangle {
         }
     }
     if kind == 3: HorizontalLayout {
-        spacing: 24px;
+        spacing: 28px;
         padding-bottom: 16px;
-        Cover { width: 200px; height: 200px; art: data.cell.art; size: 400; round: data.cell.round; }
+        Cover { width: 208px; height: 208px; art: data.cell.art; size: 416; round: data.cell.round; radius: 18px; }
         VerticalLayout {
             alignment: end;
             spacing: 6px;
             horizontal-stretch: 1;
-            Heading { text: data.title; font-size: 28px; font-weight: 700; }
+            Heading { text: data.title; font-size: 34px; font-weight: 800; }
             Txt { text: data.subtitle; color: Theme.muted; }
             Txt { text: data.cell.note; color: Theme.muted; }
             HorizontalLayout {
                 alignment: start;
-                spacing: 8px;
+                spacing: 10px;
+                padding-top: 6px;
                 for b[i] in data.buttons: Pill { data: b; clicked => { root.act("button", i, 0, 0); } }
             }
         }
     }
     if kind == 4 || kind == 5: HorizontalLayout {
         alignment: start;
-        spacing: 8px;
-        padding-top: 6px;
-        padding-bottom: 6px;
+        spacing: 10px;
+        padding-top: 8px;
+        padding-bottom: 8px;
         if data.title != "": Txt { text: data.title; font-weight: 700; }
         for b[i] in data.buttons: Pill { data: b; clicked => { root.act("button", i, 0, 0); } }
     }
     if kind == 6: Rectangle {
-        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+        y: 4px;
+        height: 64px;
+        border-radius: 14px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.border;
         HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 16px;
             spacing: 12px;
             VerticalLayout {
                 alignment: center;
                 horizontal-stretch: 1;
                 Txt { text: data.title; font-weight: 600; }
-                if data.subtitle != "": Txt { text: data.subtitle; color: Theme.muted; font-size: 12px; }
+                if data.subtitle != "": Txt { text: data.subtitle; color: Theme.muted; font-size: 13px; }
             }
             for b[i] in data.buttons: VerticalLayout {
                 alignment: center;
-                Pill { data: b; clicked => { root.act("button", i, 0, 0); } }
+                Pill { data: b; height: 36px; clicked => { root.act("button", i, 0, 0); } }
             }
             if data.switch: VerticalLayout {
                 alignment: center;
                 Rectangle {
-                    width: 40px;
-                    height: 20px;
-                    border-radius: 10px;
+                    width: 46px;
+                    height: 26px;
+                    border-radius: 13px;
                     border-width: data.checked ? 0px : 1px;
                     border-color: Theme.muted;
                     background: data.checked ? Theme.green : transparent;
@@ -209,9 +303,10 @@ component BlockView inherits Rectangle {
                     accessible-label: data.title;
                     accessible-checked: data.checked;
                     Rectangle {
-                        x: data.checked ? 23px : 4px;
-                        width: data.checked ? 14px : 12px;
+                        x: data.checked ? 23px : 5px;
+                        width: data.checked ? 18px : 14px;
                         height: self.width;
+                        y: (parent.height - self.height) / 2 - (data.checked ? 0px : 1px);
                         border-radius: self.width / 2;
                         background: data.checked ? Theme.on-green : Theme.muted;
                     }
@@ -224,27 +319,29 @@ component BlockView inherits Rectangle {
     if kind == 8: VerticalLayout {
         alignment: center;
         spacing: 10px;
-        Heading { text: data.title; horizontal-alignment: center; font-size: 17px; }
+        Heading { text: data.title; horizontal-alignment: center; font-size: 20px; }
         Txt { text: data.subtitle; color: Theme.muted; horizontal-alignment: center; wrap: word-wrap; }
         HorizontalLayout {
             alignment: center;
-            spacing: 8px;
+            spacing: 10px;
+            padding-top: 6px;
             for b[i] in data.buttons: Pill { data: b; clicked => { root.act("button", i, 0, 0); } }
         }
     }
     if kind == 9: HorizontalLayout {
-        spacing: 12px;
+        spacing: 14px;
         padding-top: 6px;
         padding-bottom: 6px;
         for cell in data.cards: Rectangle {
             background: Theme.surface;
-            border-radius: 8px;
+            border-radius: 18px;
             border-width: 1px;
             border-color: Theme.border;
             VerticalLayout {
-                padding: 14px;
-                Heading { text: cell.title; font-size: 22px; }
-                Txt { text: cell.subtitle; color: Theme.muted; }
+                padding: 18px;
+                spacing: 2px;
+                Heading { text: cell.title; font-size: 26px; font-weight: 800; }
+                Txt { text: cell.subtitle; color: Theme.muted; font-size: 13px; }
             }
         }
     }
@@ -257,12 +354,12 @@ component BlockView inherits Rectangle {
             y: 0;
             height: parent.height - 24px;
             background: Theme.surface;
-            border-radius: 4px;
+            border-radius: 5px;
             Rectangle {
                 y: parent.height - self.height;
                 height: max(2px, parent.height * v);
                 background: Theme.green;
-                border-radius: 4px;
+                border-radius: 5px;
             }
         }
         property <length> span: self.step * self.count - 3px;
@@ -272,13 +369,20 @@ component BlockView inherits Rectangle {
     if kind == 11: VerticalLayout {
         padding-top: 5px;
         padding-bottom: 5px;
-        Rectangle { background: Theme.surface-alt; border-radius: 6px; }
+        Rectangle { background: Theme.surface; border-radius: 14px; }
+    }
+    if kind == 12: Hero {
+        y: 6px;
+        height: 232px;
+        data: root.data;
+        act(what, i, x, y) => { root.act(what, i, x, y); }
     }
 }
 
 export component BlockList inherits ListView {
     in property <[Block]> blocks;
-    in property <length> side: 28px;
+    in property <length> side: 24px;
+    in property <bool> compact;
     callback act(int, string, int, length, length);
     callback near-end();
     changed content-y => {
@@ -290,6 +394,7 @@ export component BlockList inherits ListView {
             x: root.side;
             width: parent.width - 2 * root.side;
             data: data;
+            compact: root.compact;
             act(what, index, x, y) => { root.act(i, what, index, x, y); }
         }
     }

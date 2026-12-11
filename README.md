@@ -6,7 +6,7 @@
 
 **YouTube Music for Windows, drawn and played in pure Rust.**
 
-Opens in about 65 ms. Sits at 15 MB of memory.
+Opens in about 80 ms. Sits at 17 MB of memory.
 
 [![Release](https://img.shields.io/github/v/release/amine-fatnassi/Relentless-Desktop?color=3ddc84&labelColor=14191c&style=flat-square)](https://github.com/amine-fatnassi/Relentless-Desktop/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/amine-fatnassi/Relentless-Desktop/total?color=3ddc84&labelColor=14191c&style=flat-square)](https://github.com/amine-fatnassi/Relentless-Desktop/releases)
@@ -17,7 +17,7 @@ Opens in about 65 ms. Sits at 15 MB of memory.
 
 <br>
 
-<img src="docs/screenshots/playing.png" alt="Relentless playing VILLAIN by K/DA, with the queue on the right">
+<img src="docs/screenshots/playing.png" alt="Relentless playing VILLAIN by K/DA in the full player, with the queue on the right">
 
 </div>
 
@@ -78,14 +78,14 @@ almost no memory.
 
 | | |
 |---|---|
-| **Time to window** | **about 65 ms** (62 to 95 ms over 8 launches) |
-| **Memory, idle on Home** | **15 MB** |
+| **Time to window** | **about 80 ms** (63 to 95 ms over 5 launches) |
+| **Memory, idle on Home** | **17 MB** |
 | **Memory, playing** | **22 MB** |
-| **CPU, idle** | 0.3% of one core |
-| **CPU, playing** | about 2.5% of one core |
+| **CPU, idle** | 0% of one core |
+| **CPU, playing** | about 3% of one core |
 | **Installer** | 32 MB, per user, no admin rights |
 
-<sub>Measured on Windows 10, release build, 1180 x 780 window, 100% scaling. Time to window is from launching the
+<sub>Measured on Windows 10, release build, 1440 x 860 window, 100% scaling. Time to window is from launching the
 process until its window is visible. Memory is the private working set (the *Memory* column in Task Manager).
 Task Manager's Details tab shows a higher total because it also counts the Windows libraries the app shares with
 every other program.</sub>
@@ -111,7 +111,8 @@ Your data lives in `%LOCALAPPDATA%\com.relentless.desktop`. Set `RELENTLESS_DATA
 | `Space` | Play / pause |
 | `←` `→` | Seek 5 seconds |
 | `Ctrl` + `←` `→` | Previous / next song |
-| `Ctrl` + `F` | Search |
+| `Ctrl` + `K` | Search everything |
+| `Ctrl` + `F` | Search the page you are on (Library, Downloads) |
 | `Ctrl` + click, `Shift` + click | Select several songs |
 | `Esc` | Close menu, player or go back |
 | Right click | Song and card menu |

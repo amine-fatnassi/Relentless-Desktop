@@ -5,7 +5,6 @@ use crate::models::{ArtistRef, Item, Shelf, Song};
 use crate::player::{self, Host};
 use crate::store::{now_ms, SavedCollection};
 use crate::{radio, Block, Btn, Cell};
-use slint::ComponentHandle;
 use std::rc::Rc;
 
 pub struct View {
@@ -18,7 +17,8 @@ pub struct View {
 
 /// How many cards fit side by side.
 pub fn fit(s: &State, panel: bool) -> usize {
-    let width = if panel { s.ui.window().size().to_logical(s.ui.window().scale_factor()).width / 2.0 - 64.0 } else { s.ui.get_page_width() - 72.0 };
+    // The width of the list inside its margins: 24 each side on a page, 12 in the full player's tabs.
+    let width = if panel { s.ui.get_panel_width() - 24.0 } else { s.ui.get_page_width() - 48.0 };
     (((width + 14.0) / 182.0) as usize).max(1)
 }
 
@@ -125,6 +125,38 @@ impl Out {
             let act = SongRef { songs: songs.clone(), index, play: list.play.clone(), owned: list.owned.clone(), queued: None };
             self.push(Block { kind: 1, cell, draggable: list.owned.is_some(), ..Default::default() }, Act::Song(act));
         }
+    }
+
+    /// The banner at the top of Home. More than one pick adds arrows and dots.
+    fn hero(&mut self, s: &State, picks: Vec<Item>) {
+        if picks.is_empty() {
+            return;
+        }
+        let at = s.page().d.offsets.get("hero").copied().unwrap_or(0).clamp(0, picks.len() as i32 - 1);
+        let item = &picks[at as usize];
+        let current = s.player.song().map(|x| x.id.as_str());
+        let tag = match (&item.song, current) {
+            (Some(song), Some(id)) if song.id == id => "Now Playing",
+            (Some(_), _) => "Recently played",
+            _ => "Featured",
+        };
+        let mut cell = item_cell(s, item);
+        cell.note = tag.into();
+        let mut buttons = vec![actions::primary("Play Now", "play"), btn("", "more_h")];
+        if picks.len() > 1 {
+            buttons.extend([btn("", ""), btn("", "")]);
+        }
+        let block = Block {
+            kind: 12,
+            title: item.title.as_str().into(),
+            subtitle: item.subtitle.as_str().into(),
+            cell,
+            buttons: model(buttons),
+            values: model(if picks.len() > 1 { vec![0.0; picks.len()] } else { vec![] }),
+            offset: at,
+            ..Default::default()
+        };
+        self.push(block, Act::Hero(picks));
     }
 
     fn row_of_cards(&mut self, cards: Vec<(Cell, CardRef)>, offset: i32) {
@@ -328,6 +360,16 @@ fn home(s: &State, view: &mut View, out: &mut Out) {
     view.head.push(refresh());
 
     let recent: Vec<Item> = s.core.recent(20).into_iter().map(Item::of_song).collect();
+    let mut picks: Vec<Item> = recent.iter().take(4).cloned().collect();
+    if let Some(song) = s.player.song() {
+        picks.retain(|i| i.id != song.id);
+        picks.insert(0, Item::of_song(song.clone()));
+        picks.truncate(4);
+    }
+    if picks.is_empty() {
+        picks = d.shelves.iter().flat_map(|shelf| shelf.items.iter()).filter(|i| i.kind != "artist").take(4).cloned().collect();
+    }
+    out.hero(s, picks);
     out.shelf(s, &Shelf { title: "Recently played".into(), items: recent, rows: false, more: None });
     if !d.items.is_empty() {
         let played = s.core.store.data().played.clone();
@@ -522,10 +564,15 @@ fn library(s: &State, view: &mut View, out: &mut Out) {
     let played = s.core.store.data().played.clone();
     let mut items: Vec<&Item> = d.items.iter().filter(|i| matches(q, &format!("{} {}", i.title, i.subtitle))).collect();
     items.sort_by_key(|i| -played.get(i.id.trim_start_matches("VL")).copied().unwrap_or(0));
-    if items.is_empty() {
+    let mut cards: Vec<(Cell, CardRef)> = vec![];
+    if s.library_tab == "playlists" && q.is_empty() {
+        cards.push((Cell { note: "create".into(), title: "Create playlist".into(), subtitle: "Start a new playlist".into(), ..Default::default() }, CardRef::NewPlaylist));
+    }
+    cards.extend(items.into_iter().map(|i| (item_cell(s, i), CardRef::Item(i.clone()))));
+    if cards.is_empty() {
         return out.empty("Nothing here yet", "", vec![]);
     }
-    out.grid(items.into_iter().map(|i| (item_cell(s, i), CardRef::Item(i.clone()))).collect());
+    out.grid(cards);
 }
 
 fn downloads(s: &State, view: &mut View, out: &mut Out) {
@@ -876,6 +923,20 @@ pub fn panel(s: &State) -> Vec<Row> {
         for shelf in &s.related {
             out.shelf(s, shelf);
         }
+    }
+    out.rows
+}
+
+/// The queue beside the player: the song playing and the ones after it.
+pub fn side(s: &State) -> Vec<Row> {
+    let mut out = Out { rows: vec![], fit: 1 };
+    let queue = Rc::new(s.player.queue.clone());
+    let play: PlayFn = Rc::new(player::skip_to);
+    for (index, song) in queue.iter().enumerate().skip(s.player.index).take(40) {
+        let mut cell = song_cell(s, song);
+        cell.current = index == s.player.index;
+        let act = SongRef { songs: queue.clone(), index, play: play.clone(), owned: None, queued: Some(index) };
+        out.push(Block { kind: 1, cell, ..Default::default() }, Act::Song(act));
     }
     out.rows
 }

@@ -1,24 +1,31 @@
-// Colours (the Android app's tokens), the data the Rust side fills in, and small shared pieces.
+// The look of the app: colour, type and shape tokens (see docs/design-kit.md), the data the Rust side fills in,
+// and the small shared pieces.
 import "../assets/plus_jakarta_sans.ttf";
 import "../assets/roboto.ttf";
 
 export global Theme {
     in property <bool> dark: true;
-    out property <color> bg: dark ? #14191c : #ffffff;
-    out property <color> sidebar: dark ? #0f1315 : #f1f4f2;
-    out property <color> surface: dark ? #1b2226 : #f6f8f7;
-    out property <color> surface-alt: dark ? #252e33 : #e8edea;
-    out property <color> green: #3ddc84;
-    out property <color> green-pressed: dark ? #34c97a : #32cc77;
-    out property <color> green-text: dark ? #3ddc84 : #0e7c44;
-    out property <color> green-soft: dark ? #3ddc8420 : #e2f5ea;
-    out property <color> ink: dark ? #e9eef0 : #14232b;
-    out property <color> muted: dark ? #98a7ae : #566871;
-    out property <color> on-green: #073042;
-    out property <color> border: dark ? #2a343a : #dce2df;
-    out property <color> border-strong: dark ? #44525a : #b4bfba;
+    out property <color> bg: dark ? #0d1011 : #f3f6f5;
+    out property <color> bar: dark ? #0d0f10 : #ffffff;
+    out property <color> surface: dark ? #14181a : #ffffff;
+    out property <color> surface-alt: dark ? #1b2124 : #e7eeeb;
+    out property <color> green: dark ? #2fdc88 : #1fc474;
+    out property <color> green-pressed: dark ? #26c677 : #19ad66;
+    out property <color> green-text: dark ? #4be39b : #0e7c44;
+    out property <color> green-soft: dark ? #2fdc8826 : #1fc47422;
+    out property <color> on-green: #04130c;
+    out property <color> ink: dark ? #f2f5f4 : #101a17;
+    out property <color> muted: dark ? #99a5a2 : #5a6b66;
+    out property <color> border: dark ? #1f2629 : #dce4e0;
+    out property <color> border-strong: dark ? #2d353a : #bccac4;
     out property <color> red: dark ? #f87171 : #dc2626;
-    out property <color> overlay: dark ? #0000008c : #07304273;
+    out property <color> overlay: dark ? #000000a6 : #10231c80;
+    out property <color> white-button: dark ? #fafafa : #101a17;
+    out property <color> on-white-button: dark ? #0d1011 : #ffffff;
+    out property <brush> sidebar-bg: dark ? @linear-gradient(180deg, #0d0e0f 0%, #0c1a17 55%, #0b2520 100%) : @linear-gradient(180deg, #eef3f1 0%, #e3f1ea 55%, #d9efe4 100%);
+    out property <brush> panel-bg: dark ? @linear-gradient(180deg, #0e211c 0%, #101a18 38%, #131518 100%) : @linear-gradient(180deg, #e2f3ea 0%, #eef6f2 40%, #f6f9f8 100%);
+    out property <brush> nav-active: dark ? @linear-gradient(90deg, #11513a 0%, #0c3b2b 100%) : @linear-gradient(90deg, #bfeed6 0%, #d8f4e5 100%);
+    out property <color> wave: dark ? #2fdc8833 : #1fc47440;
     out property <string> display: "Segoe UI";
     out property <string> body: "Segoe UI";
 }
@@ -53,7 +60,8 @@ export struct Btn {
 }
 
 export struct Block {
-    // 0 heading, 1 song, 2 cards, 3 page header, 4 buttons, 5 chips, 6 setting, 7 note, 8 empty, 9 figures, 10 bars, 11 loading
+    // 0 heading, 1 song, 2 cards, 3 page header, 4 buttons, 5 chips, 6 setting, 7 note, 8 empty, 9 figures, 10 bars, 11 loading,
+    // 12 hero banner (cell.art, title, subtitle, cell.note the overline, buttons: play, more, previous, next; values the dots, offset the shown one)
     kind: int,
     title: string,
     subtitle: string,
@@ -72,15 +80,15 @@ export struct Lyric { text: string, current: bool }
 export component Txt inherits Text {
     color: Theme.ink;
     font-family: Theme.body;
-    font-size: 13px;
+    font-size: 14px;
     overflow: elide;
     vertical-alignment: center;
 }
 
 export component Heading inherits Txt {
     font-family: Theme.display;
-    font-weight: 600;
-    font-size: 18px;
+    font-weight: 700;
+    font-size: 20px;
 }
 
 export component Icon inherits Image {
@@ -94,8 +102,9 @@ export component Cover inherits Rectangle {
     in property <string> art;
     in property <int> size: 96;
     in property <bool> round;
+    in property <length> radius: 14px;
     background: Theme.surface-alt;
-    border-radius: round ? self.width / 2 : min(6px, self.width / 8);
+    border-radius: round ? self.width / 2 : min(radius, self.width / 4);
     clip: true;
     Icon {
         source: @image-url("icons/music.svg");
@@ -114,15 +123,16 @@ export component Cover inherits Rectangle {
 export component IconButton inherits Rectangle {
     in property <image> icon;
     in property <bool> on;
-    in property <length> size: 30px;
-    in property <length> glyph: 18px;
-    in property <angle> turn;
+    /// A filled circle, as the carousel arrows and the banner's more button are.
+    in property <bool> solid;
+    in property <length> size: 36px;
+    in property <length> glyph: 20px;
     in property <string> label;
     callback clicked(length, length);
     width: size;
     height: size;
-    border-radius: 4px;
-    background: area.has-hover ? Theme.surface-alt : on ? Theme.green-soft : transparent;
+    border-radius: size / 2;
+    background: area.has-hover ? (solid ? Theme.border-strong : Theme.surface-alt) : solid ? Theme.surface-alt : transparent;
     accessible-role: button;
     accessible-label: label;
     Icon {
@@ -136,38 +146,49 @@ export component IconButton inherits Rectangle {
     }
 }
 
+/// Buttons, chips and tabs: a green pill when primary or chosen, a quiet outlined pill otherwise.
 export component Pill inherits Rectangle {
     in property <Btn> data;
     callback clicked();
-    height: 30px;
+    height: 40px;
     width: row.preferred-width;
-    border-radius: 4px;
-    border-width: 1px;
-    border-color: data.primary || data.on ? Theme.green : data.danger ? Theme.red : Theme.border-strong;
-    background: data.primary || data.on ? (area.has-hover ? Theme.green-pressed : Theme.green) : area.has-hover ? Theme.surface-alt : Theme.surface;
+    border-radius: self.height / 2;
+    border-width: data.primary || data.on ? 0px : 1px;
+    border-color: data.danger ? Theme.red : Theme.border-strong;
+    background: data.primary || data.on ? (area.has-hover ? Theme.green-pressed : Theme.green) : area.has-hover ? Theme.border : Theme.surface-alt;
     accessible-role: button;
     accessible-label: data.text;
     property <color> content: data.primary || data.on ? Theme.on-green : data.danger ? Theme.red : Theme.ink;
     row := HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 6px;
+        padding-left: 18px;
+        padding-right: 18px;
+        spacing: 8px;
         alignment: center;
         if data.icon.width > 0: Icon {
             source: data.icon;
-            width: 16px;
+            width: 18px;
             colorize: root.content;
             y: (parent.height - self.height) / 2;
         }
         if data.text != "": Txt {
             text: data.text;
             color: root.content;
-            font-weight: 600;
+            font-weight: data.primary || data.on ? 700 : 600;
         }
     }
     area := TouchArea {
         clicked => { root.clicked(); }
     }
+}
+
+/// A key hint such as "Ctrl + K".
+export component KeyHint inherits Rectangle {
+    in property <string> text;
+    height: 24px;
+    width: label.preferred-width + 20px;
+    border-radius: 7px;
+    background: Theme.surface-alt;
+    label := Txt { text: root.text; color: Theme.muted; font-size: 12px; horizontal-alignment: center; }
 }
 
 /// A slim progress bar that can be clicked or dragged.
@@ -182,21 +203,21 @@ export component Slider inherits Rectangle {
     property <float> part: max(0, min(1, shown / max(0.001, maximum)));
     height: 18px;
     Rectangle {
-        height: area.has-hover || area.pressed ? 6px : 4px;
-        border-radius: 3px;
+        height: 4px;
+        border-radius: 2px;
         background: Theme.border;
         Rectangle {
             x: 0;
             width: parent.width * root.part;
-            border-radius: 3px;
+            border-radius: 2px;
             background: Theme.green;
         }
     }
     Rectangle {
-        width: area.has-hover || area.pressed ? 14px : 10px;
+        width: area.has-hover || area.pressed ? 14px : 12px;
         height: self.width;
         border-radius: self.width / 2;
-        background: Theme.ink;
+        background: Theme.green;
         x: (root.width - self.width) * root.part;
         y: (root.height - self.height) / 2;
     }

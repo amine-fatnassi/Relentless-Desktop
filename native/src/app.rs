@@ -464,6 +464,7 @@ impl State {
                 }
                 self.render();
             }
+            "hover" => crate::player::warm(self, &song),
             "menu" => crate::actions::song_menu(self, &song, Some(&r), x, y),
             "retry" => self.core.downloads.add(vec![song]),
             "drop" if delta != 0 => {

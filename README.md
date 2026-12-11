@@ -30,6 +30,7 @@ Opens in about 65 ms. Sits at 15 MB of memory.
 - Radio that keeps going, play next, queue, shuffle and repeat
 - Time-synced lyrics that follow the song, click a line to jump to it
 - Related songs for whatever is playing
+- Starts fast: the next song is fetched while the current one plays, and a song is warmed up when your mouse rests on it
 
 **Keep**
 - Download songs, albums and playlists for offline play
@@ -131,7 +132,8 @@ cargo install cargo-packager --locked
 cargo packager --release     # native/target/installer/relentless_<version>_x64-setup.exe
 ```
 
-`native/bin` holds `yt-dlp.exe` and `qjs.exe`. They are bundled into the installer as the backup route when YouTube
+
+ative/bin` holds `yt-dlp.exe` and `qjs.exe`. They are bundled into the installer as the backup route when YouTube
 refuses a direct link, and yt-dlp updates itself weekly.
 
 <br>

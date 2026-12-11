@@ -11,6 +11,8 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub const CHUNK: u64 = 1 << 20;
+/// How much of the start of a song is fetched first, to be playing before the first full piece has arrived.
+const HEAD: u64 = 64 << 10;
 const CACHE_LIMIT: u64 = 512 << 20;
 
 #[derive(Clone, Debug)]
@@ -21,6 +23,7 @@ pub struct Resolved {
     expires_at: i64,
     direct: bool,
     pub itag: u32,
+    duration_sec: u32,
     user_agent: String,
 }
 
@@ -108,6 +111,11 @@ impl Streams {
         Ok(found)
     }
 
+    /// A song's length in seconds when its link has been looked up (0 when not known).
+    pub fn duration(&self, id: &str) -> u32 {
+        self.links.lock().unwrap().get(id).map_or(0, |r| r.duration_sec)
+    }
+
     fn remembered(&self, id: &str) -> Option<u32> {
         self.store.data().itags.get(id).copied()
     }
@@ -145,6 +153,7 @@ impl Streams {
             len: best.num("/contentLength").unwrap_or(0),
             expires_at: now_ms() + expires_in * 1000 - 600_000,
             direct: true,
+            duration_sec: (best.num("/approxDurationMs").unwrap_or(0) / 1000) as u32,
             itag: itag(best),
             user_agent: USER_AGENT.into(),
         })
@@ -197,6 +206,7 @@ impl Streams {
             mime: "audio/mp4".into(),
             len: best.num("/filesize").unwrap_or(0),
             direct: false,
+            duration_sec: info.at("/duration").and_then(Value::as_f64).unwrap_or(0.0) as u32,
             itag: itag(best),
             user_agent: best.s("/http_headers/User-Agent").unwrap_or(USER_AGENT).into(),
         })
@@ -219,6 +229,30 @@ impl Streams {
         let (len, mime) = meta.split_once(' ')?;
         let bytes = std::fs::read(dir.join(index.to_string())).ok()?;
         Some((bytes, len.parse().ok()?, mime.to_string()))
+    }
+
+    /// The start of a stream, as quickly as it can be had: the saved first piece, else a small slice of it.
+    pub async fn head(&self, id: &str) -> Result<(Vec<u8>, u64, String)> {
+        if let Some(itag) = self.remembered(id) {
+            if let Some(hit) = self.cached(&self.song_dir(id, itag), 0) {
+                return Ok(hit);
+            }
+        }
+        let r = self.resolve(id).await?;
+        let end = HEAD.min(r.len) - 1;
+        let sep = if r.url.contains('?') { '&' } else { '?' };
+        let url = format!("{}{sep}range=0-{end}", r.url);
+        if let Ok(response) = self.api.http.get(url).header("User-Agent", &r.user_agent).send().await {
+            if response.status().is_success() {
+                if let Ok(bytes) = response.bytes().await {
+                    if bytes.len() as u64 == end + 1 {
+                        return Ok((bytes.to_vec(), r.len, r.mime));
+                    }
+                }
+            }
+        }
+        // Refused or short: the full route knows how to get a fresh link.
+        self.chunk(id, 0).await
     }
 
     /// The `index`th 1 MB piece of a stream, with the stream's total length and type.
@@ -268,24 +302,30 @@ impl Streams {
 
     /// Starts fetching pieces `from..` of a song all at once (the decoder reads through the whole file before the
     /// first sound, and one piece after another takes seconds). Long streams are fetched only in part.
-    pub fn fetch_ahead(self: &Arc<Self>, id: &str, len: u64, from: u64) -> Vec<tokio::task::JoinHandle<()>> {
+    /// The first piece goes alone, so the rest don't slow down the one that is needed first.
+    pub fn fetch_ahead(self: &Arc<Self>, id: &str, len: u64, from: u64) -> tokio::task::JoinHandle<()> {
         let total = len.div_ceil(CHUNK);
-        (from..total.min(from + 16))
-            .map(|index| {
-                let (streams, id) = (self.clone(), id.to_string());
-                tokio::spawn(async move {
-                    let _ = streams.chunk(&id, index).await;
+        let (streams, id) = (self.clone(), id.to_string());
+        tokio::spawn(async move {
+            let _ = streams.chunk(&id, from).await;
+            let rest: Vec<_> = (from + 1..total.min(from + 16))
+                .map(|index| {
+                    let (streams, id) = (streams.clone(), id.clone());
+                    tokio::spawn(async move {
+                        let _ = streams.chunk(&id, index).await;
+                    })
                 })
-            })
-            .collect()
+                .collect();
+            for task in rest {
+                let _ = task.await;
+            }
+        })
     }
 
     /// Gets a song ready before it is asked for: its link and its pieces, saved in the play cache.
     pub async fn prefetch(self: &Arc<Self>, id: &str) {
         let Ok((_, len, _)) = self.chunk(id, 0).await else { return };
-        for task in self.fetch_ahead(id, len, 1) {
-            let _ = task.await;
-        }
+        let _ = self.fetch_ahead(id, len, 1).await;
     }
 
     /// Drops the least recently saved songs once the play cache passes its limit.

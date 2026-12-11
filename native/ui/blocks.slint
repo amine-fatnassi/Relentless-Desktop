@@ -6,6 +6,10 @@ component SongRow inherits Rectangle {
     in property <Block> data;
     callback act(string, int, length, length);
     property <Cell> cell: data.cell;
+    property <bool> hovered: area.has-hover;
+    changed hovered => {
+        if root.hovered { root.act("hover", 0, 0, 0); }
+    }
     height: 48px;
     border-radius: 6px;
     background: cell.selected || cell.current ? Theme.green-soft : area.has-hover ? Theme.surface-alt : transparent;

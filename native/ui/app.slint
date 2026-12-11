@@ -314,7 +314,7 @@ export component App inherits Window {
             vertical-stretch: 1;
             blocks: root.blocks;
             act(b, what, i, x, y) => {
-                keys.focus();
+                if what != "hover" { keys.focus(); }
                 root.act(b, what, i, x, y);
             }
             near-end => { root.near-end(); }

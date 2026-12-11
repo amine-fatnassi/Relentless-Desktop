@@ -16,17 +16,19 @@ pub struct Remote {
     len: u64,
     position: u64,
     piece: (u64, Vec<u8>),
+    /// The first bytes, which are there before the first piece is.
+    head: Vec<u8>,
 }
 
 impl Remote {
-    /// Blocking: fetches the first piece, which also tells the length.
+    /// Blocking: fetches the start of the song, which also tells the length. The rest follows in the background.
     pub fn open(streams: Arc<Streams>, runtime: tokio::runtime::Handle, id: &str) -> Result<Remote, String> {
-        let (bytes, len, _) = runtime.block_on(streams.chunk(id, 0)).map_err(|e| e.message)?;
+        let (head, len, _) = runtime.block_on(streams.head(id)).map_err(|e| e.message)?;
         {
             let _inside = runtime.enter();
-            streams.fetch_ahead(id, len, 1);
+            drop(streams.fetch_ahead(id, len, 0));
         }
-        Ok(Remote { streams, runtime, id: id.into(), len, position: 0, piece: (0, bytes) })
+        Ok(Remote { streams, runtime, id: id.into(), len, position: 0, piece: (u64::MAX, Vec::new()), head })
     }
 
     fn load(&mut self, index: u64) -> std::io::Result<()> {
@@ -51,6 +53,13 @@ impl Read for Remote {
     fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
         if self.position >= self.len {
             return Ok(0);
+        }
+        if (self.position as usize) < self.head.len() {
+            let from = self.position as usize;
+            let n = out.len().min(self.head.len() - from);
+            out[..n].copy_from_slice(&self.head[from..from + n]);
+            self.position += n as u64;
+            return Ok(n);
         }
         let index = self.position / CHUNK;
         if self.piece.0 != index {
@@ -96,6 +105,15 @@ pub fn decoder(mut media: Box<dyn Media>) -> Result<Decoder<Box<dyn Media>>, Str
     let len = media.size();
     Decoder::builder().with_data(media).with_byte_len(len).with_seekable(true).build().map_err(|e| e.to_string())
 }
+
+/// Plays from the start without reading the whole file first (a seekable stream is scanned end to end before the
+/// first sound). It can't seek: see `Reopen`.
+pub fn decoder_stream(media: Box<dyn Media>) -> Result<Decoder<Box<dyn Media>>, String> {
+    Decoder::builder().with_data(media).with_seekable(false).build().map_err(|e| e.to_string())
+}
+
+/// Opens the same song again so it can seek.
+pub type Reopen = Box<dyn Fn() -> Result<Decoder<Box<dyn Media>>, String> + Send>;
 
 /// What the app reads about the song playing.
 #[derive(Default)]
@@ -189,7 +207,7 @@ impl Source for Output {
     }
 }
 
-fn decode(mut source: Decoder<Box<dyn Media>>, blocks: SyncSender<Block>, seeks: Receiver<Duration>, shared: Arc<Shared>) {
+fn decode(mut source: Decoder<Box<dyn Media>>, mut reopen: Option<Reopen>, blocks: SyncSender<Block>, seeks: Receiver<Duration>, shared: Arc<Shared>) {
     let mut generation = 0;
     let mut waiting: Option<Block> = None;
     let mut done = false;
@@ -213,6 +231,13 @@ fn decode(mut source: Decoder<Box<dyn Media>>, blocks: SyncSender<Block>, seeks:
                 to = newer;
             }
             generation = shared.generation.load(SeqCst);
+            // The first seek in a song that started without the index opens it again, this time seekable.
+            if let Some(open) = reopen.take() {
+                match open() {
+                    Ok(again) => source = again,
+                    Err(e) => *shared.error.lock().unwrap() = Some(format!("Couldn't seek: {e}")),
+                }
+            }
             if let Err(e) = source.try_seek(to) {
                 *shared.error.lock().unwrap() = Some(format!("Couldn't seek: {e}"));
             }
@@ -280,7 +305,7 @@ impl Default for Speakers {
 
 impl Speakers {
     /// Starts a decoded song from `at_ms`. The sound device is opened on first use.
-    pub fn start(&mut self, mut source: Decoder<Box<dyn Media>>, at_ms: u64, volume: f32, paused: bool) -> Result<Track, String> {
+    pub fn start(&mut self, mut source: Decoder<Box<dyn Media>>, reopen: Option<Reopen>, at_ms: u64, volume: f32, paused: bool) -> Result<Track, String> {
         if self.device.is_none() {
             let mut device = DeviceSinkBuilder::open_default_sink().map_err(|e| format!("No sound device: {e}"))?;
             device.log_on_drop(false);
@@ -297,7 +322,7 @@ impl Speakers {
         let theirs = shared.clone();
         std::thread::Builder::new()
             .name("decode".into())
-            .spawn(move || decode(source, blocks_in, seeks_out, theirs))
+            .spawn(move || decode(source, reopen, blocks_in, seeks_out, theirs))
             .map_err(|e| e.to_string())?;
         let player = Player::connect_new(self.device.as_ref().expect("opened above").mixer());
         let track = Track { player, seeks, shared: shared.clone() };
@@ -340,6 +365,25 @@ mod tests {
         let t = std::time::Instant::now();
         let _ = runtime.block_on(streams.resolve("60ItHLz5WEA"));
         println!("link lookup alone (60ItHLz5WEA): {:?}", t.elapsed());
+        let stream = |id: &str| {
+            let t = std::time::Instant::now();
+            let mut source = decoder_stream(Box::new(Remote::open(streams.clone(), runtime.handle().clone(), id).unwrap())).unwrap();
+            let first: Vec<f32> = source.by_ref().take(4096).collect();
+            assert_eq!(first.len(), 4096);
+            t.elapsed()
+        };
+        for id in ["fJ9rUzIMcZQ", "hTWKbfoikeg", "dQw4w9WgXcQ"] {
+            let t = std::time::Instant::now();
+            let r = runtime.block_on(streams.resolve(id)).unwrap();
+            let a = t.elapsed();
+            runtime.block_on(streams.head(id)).unwrap();
+            let b = t.elapsed();
+            let mut source = decoder_stream(Box::new(Remote::open(streams.clone(), runtime.handle().clone(), id).unwrap())).unwrap();
+            let _: Vec<f32> = source.by_ref().take(4096).collect();
+            println!("BREAKDOWN {id} itag {}: link {a:?}, +head {:?}, +decode {:?}", r.itag, b - a, t.elapsed() - b);
+        }
+        println!("STREAM cold  gGdGFtwCNBE: {:?}", stream("gGdGFtwCNBE"));
+        println!("STREAM cold  LsoLEjrDogU: {:?}", stream("LsoLEjrDogU"));
         println!("cold  dQw4w9WgXcQ: {:?}", start("dQw4w9WgXcQ"));
         println!("cold  9bZkp7q19f0: {:?}", start("9bZkp7q19f0"));
         let t = std::time::Instant::now();

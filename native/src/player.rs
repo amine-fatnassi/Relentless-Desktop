@@ -1,5 +1,5 @@
-//! The queue: play order, a radio that keeps going, history and recovery from a refused link.
-use crate::audio::{decoder, Media, Remote, Speakers, Track};
+﻿//! The queue: play order, a radio that keeps going, history and recovery from a refused link.
+use crate::audio::{decoder, decoder_stream, Media, Remote, Reopen, Speakers, Track};
 use crate::core::{Core, Radio};
 use crate::models::{Item, Song};
 use crate::store::{now_ms, Play};
@@ -42,6 +42,8 @@ pub struct Player {
     /// Changes only when a new queue starts; late radio answers are matched on it.
     queue_id: u64,
     retried: bool,
+    /// The song the mouse rests on, which is made ready before it is clicked.
+    hovered: Option<String>,
     /// The song already being got ready, so it is asked for once.
     prefetched: Option<String>,
     failed_at: u64,
@@ -133,29 +135,36 @@ fn load(host: &mut impl Host, index: usize, at_ms: u64, autoplay: bool, retry: b
         } else if let Some(path) = core.downloads.file(&song.id) {
             Box::new(std::fs::File::open(path).map_err(|e| e.to_string())?)
         } else {
-            Box::new(Remote::open(core.streams.clone(), runtime, &song.id)?)
+            let (streams, id) = (core.streams.clone(), song.id.clone());
+            let remote = Remote::open(streams.clone(), runtime.clone(), &id)?;
+            if at_ms == 0 {
+                // From the start, play at once; only a seek needs the file read through (and then the pieces are here).
+                let reopen: Reopen = Box::new(move || decoder(Box::new(Remote::open(streams.clone(), runtime.clone(), &id)?)));
+                return decoder_stream(Box::new(remote)).map(|d| (d, Some(reopen)));
+            }
+            Box::new(remote)
         };
-        decoder(media)
+        decoder(media).map(|d| (d, None))
     };
     host.spawn(
         async move { tokio::task::spawn_blocking(open).await.unwrap_or_else(|e| Err(e.to_string())) },
         move |host, opened| {
-            let (p, _) = host.parts();
+            let (p, core) = host.parts();
             if p.load_id != id {
                 return;
             }
             p.loading = false;
             let volume = p.volume;
             let paused = p.paused;
-            let opened = opened.inspect(|source| {
-                // Some lists leave the length out; the file knows it.
-                if let (Some(total), Some(song)) = (source.total_duration(), p.queue.get_mut(p.index)) {
+            let opened = opened.inspect(|(source, _)| {
+                // Some lists leave the length out; the file or the stream's link knows it.
+                if let Some(song) = p.queue.get_mut(p.index) {
                     if song.duration_sec == 0 {
-                        song.duration_sec = total.as_secs() as u32;
+                        song.duration_sec = source.total_duration().map_or_else(|| core.streams.duration(&song.id), |d| d.as_secs() as u32);
                     }
                 }
             });
-            match opened.and_then(|source| p.speakers.start(source, at_ms, volume, paused)) {
+            match opened.and_then(|(source, reopen)| p.speakers.start(source, reopen, at_ms, volume, paused)) {
                 Ok(track) => {
                     p.track = Some(track);
                     p.carried = listened;
@@ -400,6 +409,29 @@ pub fn cycle_mode(host: &mut impl Host) {
         }
     }
     host.player_changed();
+}
+
+/// The mouse has been over a song for a moment: get its link and first piece now, so the click that may follow
+/// starts it at once.
+pub fn warm(host: &mut impl Host, song: &Song) {
+    let (p, core) = host.parts();
+    if song.id.starts_with("local:") || core.downloads.file(&song.id).is_some() || core.store.settings().data_saver {
+        return;
+    }
+    p.hovered = Some(song.id.clone());
+    let id = song.id.clone();
+    host.spawn(
+        async { tokio::time::sleep(std::time::Duration::from_millis(250)).await },
+        move |host, _| {
+            let runtime = host.runtime();
+            let (p, core) = host.parts();
+            if p.hovered.as_deref() == Some(id.as_str()) {
+                runtime.spawn(async move {
+                    let _ = core.streams.chunk(&id, 0).await;
+                });
+            }
+        },
+    );
 }
 
 /// Gets the next song's link and first pieces while the current one plays, so moving on is instant.

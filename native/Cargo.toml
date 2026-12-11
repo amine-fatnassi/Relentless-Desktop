@@ -1,0 +1,62 @@
+[package]
+name = "relentless"
+version = "1.6.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Relentless: a native YouTube Music player for Windows"
+authors = ["Amine Fatnassi"]
+
+[dependencies]
+base64 = "0.22"
+chrono = "0.4"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+lofty = "0.22"
+raw-window-handle = "0.6"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "gzip"] }
+rfd = "0.18.0"
+rodio = { version = "0.23.0", default-features = false, features = ["playback", "symphonia-aac", "symphonia-isomp4", "symphonia-mp3", "symphonia-flac", "symphonia-vorbis", "symphonia-wav", "symphonia-mkv", "symphonia-ogg", "symphonia-pcm"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+sha1 = "0.10"
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "accessibility", "backend-winit", "renderer-software", "unstable-winit-030", "raw-window-handle-06"] }
+souvlaki = "0.9.3"
+sys-locale = "0.3"
+tao = "0.38.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "process", "sync", "time", "macros"] }
+tray-icon = "0.28.0"
+walkdir = "2"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Networking_WinInet", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_Com", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+wry = "0.58.2"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[build-dependencies]
+slint-build = "1.19"
+winresource = "0.1.34"
+
+[package.metadata.packager]
+product-name = "Relentless"
+identifier = "com.relentless.desktop"
+publisher = "Amine Fatnassi"
+category = "Music"
+formats = ["nsis"]
+out-dir = "target/installer"
+binaries-dir = "target/release"
+binaries = [{ path = "relentless", main = true }]
+icons = ["assets/icon.ico", "assets/32x32.png", "assets/128x128.png"]
+license-file = "LICENSE"
+resources = [
+  { src = "bin/yt-dlp.exe", target = "bin/yt-dlp.exe" },
+  { src = "bin/qjs.exe", target = "bin/qjs.exe" },
+  { src = "LICENSE", target = "LICENSE" },
+]
+before-packaging-command = "cargo build --release"
+
+[package.metadata.packager.nsis]
+installer-icon = "assets/icon.ico"
+sidebar-image = "assets/installer-sidebar.bmp"
+header-image = "assets/installer-header.bmp"

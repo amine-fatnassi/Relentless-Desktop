@@ -1,0 +1,647 @@
+// The window: our own title bar, the sidebar, the page, the player bar and the full player.
+import { ScrollView, Palette } from "std-widgets.slint";
+import { Theme, Covers, Cell, Btn, Block, Lyric, Txt, Heading, Icon, Cover, IconButton, Pill, Slider } from "base.slint";
+import { BlockList } from "blocks.slint";
+
+export { Theme, Covers, Cell, Btn, Block, Lyric }
+
+component WindowButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> closes;
+    in property <string> label;
+    callback clicked();
+    width: 46px;
+    background: area.has-hover ? (closes ? #e81123 : Theme.surface-alt) : transparent;
+    accessible-role: button;
+    accessible-label: label;
+    Icon { source: root.icon; width: 22px; height: 22px; colorize: area.has-hover && root.closes ? white : Theme.ink; }
+    area := TouchArea { clicked => { root.clicked(); } }
+}
+
+component NavItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> on;
+    in property <bool> narrow;
+    callback clicked();
+    height: 42px;
+    border-radius: 12px;
+    background: on ? Theme.green-soft : area.has-hover ? Theme.surface-alt : transparent;
+    accessible-role: button;
+    accessible-label: text;
+    HorizontalLayout {
+        padding-left: 12px;
+        spacing: 12px;
+        alignment: start;
+        Icon { source: root.icon; colorize: root.on ? Theme.green-text : Theme.muted; y: (parent.height - self.height) / 2; }
+        if !narrow: Txt { text: root.text; font-family: Theme.display; font-weight: 600; color: root.on ? Theme.green-text : Theme.muted; }
+    }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Field inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> hint;
+    callback edited(string);
+    callback accepted(string);
+    callback escaped();
+    public function take-focus() { input.focus(); }
+    height: 40px;
+    border-radius: 20px;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.green : Theme.border-strong;
+    Txt { x: 16px; width: parent.width - 32px; text: root.hint; color: Theme.muted; visible: input.text == ""; }
+    input := TextInput {
+        x: 16px;
+        width: parent.width - 32px;
+        height: 22px;
+        y: (parent.height - self.height) / 2;
+        color: Theme.ink;
+        font-family: Theme.body;
+        font-size: 14px;
+        single-line: true;
+        vertical-alignment: center;
+        selection-background-color: Theme.green;
+        selection-foreground-color: Theme.on-green;
+        edited => { root.edited(self.text); }
+        accepted => { root.accepted(self.text); }
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.escaped();
+                return accept;
+            }
+            return reject;
+        }
+    }
+}
+
+export component App inherits Window {
+    title: "Relentless";
+    icon: @image-url("../assets/128x128.png");
+    no-frame: true;
+    min-width: 860px;
+    min-height: 580px;
+    preferred-width: 1180px;
+    preferred-height: 780px;
+    background: Theme.bg;
+    default-font-family: Theme.body;
+
+    // Window
+    in property <bool> is-maximized;
+    callback minimize();
+    callback toggle-maximize();
+    callback close-window();
+    callback drag-window();
+    callback resize-window(int);
+
+    // Page
+    in property <int> tab;
+    in property <bool> can-go-back;
+    in property <[Block]> blocks;
+    in property <string> heading;
+    in property <string> subheading;
+    in property <[Btn]> head-buttons;
+    in property <bool> search-shown;
+    in property <string> search-hint;
+    in-out property <string> search-text;
+    in property <[string]> suggestions;
+    in property <string> notice;
+    in property <string> update-text;
+    out property <length> page-width: page.width;
+    in-out property <length> scroll <=> list.content-y;
+    callback navigate(int);
+    callback go-back();
+    callback act(int, string, int, length, length);
+    callback head(int);
+    callback near-end();
+    callback search-edited(string);
+    callback search-accepted(string);
+    callback suggestion(int, bool);
+    callback update-open();
+    callback update-hide();
+    callback width-changed();
+
+    // Player
+    in property <bool> has-song;
+    in property <string> song-title;
+    in property <string> song-artist;
+    in property <string> song-art;
+    in property <float> position;
+    in property <float> length-seconds;
+    in property <string> position-text;
+    in property <string> length-text;
+    in property <bool> playing;
+    in property <bool> buffering;
+    in property <int> mode;
+    in-out property <float> volume;
+    in property <bool> expanded;
+    in property <int> panel;
+    in property <[Block]> panel-blocks;
+    in property <[Lyric]> lyrics;
+    in property <bool> synced;
+    in property <string> lyrics-source;
+    in property <int> panel-id;
+    callback toggle-play();
+    callback next();
+    callback previous();
+    callback cycle-mode();
+    callback seek(float);
+    callback set-volume(float, bool);
+    callback expand(bool);
+    callback open-panel(int);
+    callback panel-act(int, string, int, length, length);
+    callback artist();
+    callback song-menu(length, length);
+    callback lyric(int);
+
+    // Menu and dialog
+    in property <[Btn]> menu;
+    in property <length> menu-x;
+    in property <length> menu-y;
+    callback menu-pick(int);
+    in property <bool> dialog-open;
+    in property <string> dialog-title;
+    in property <string> dialog-body;
+    in property <bool> dialog-input;
+    in-out property <string> dialog-text;
+    in property <[Cell]> dialog-rows;
+    in property <[Btn]> dialog-buttons;
+    callback dialog-row(int);
+    callback dialog-button(int);
+    in property <string> toast;
+
+    public function focus-search() { search.take-focus(); }
+
+    init => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
+    property <bool> dark: Theme.dark;
+    changed dark => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
+
+    property <bool> narrow: self.width < 1000px;
+    property <length> bar-height: has-song ? 80px : 0px;
+    changed page-width => { self.width-changed(); }
+
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == " " { root.toggle-play(); return accept; }
+            if event.text == Key.Escape {
+                if root.menu.length > 0 { root.menu-pick(-1); } else if root.expanded { root.expand(false); } else if root.can-go-back { root.go-back(); }
+                return accept;
+            }
+            if event.modifiers.control && event.text == Key.RightArrow { root.next(); return accept; }
+            if event.modifiers.control && event.text == Key.LeftArrow { root.previous(); return accept; }
+            if event.text == Key.RightArrow { root.seek(root.position + 5); return accept; }
+            if event.text == Key.LeftArrow { root.seek(root.position - 5); return accept; }
+            if event.modifiers.control && event.text == "f" { root.navigate(1); return accept; }
+            return reject;
+        }
+    }
+
+    // ------------------------------------------------------------ title bar
+    title-bar := Rectangle {
+        x: 0;
+        y: 0;
+        height: 38px;
+        background: Theme.surface;
+        TouchArea {
+            property <bool> dragging;
+            pointer-event(event) => {
+                if event.button == PointerEventButton.left && event.kind == PointerEventKind.down { self.dragging = false; }
+            }
+            moved => {
+                if self.pressed && !self.dragging && (abs(self.mouse-x - self.pressed-x) > 3px || abs(self.mouse-y - self.pressed-y) > 3px) {
+                    self.dragging = true;
+                    root.drag-window();
+                }
+            }
+            double-clicked => { root.toggle-maximize(); }
+        }
+        HorizontalLayout {
+            alignment: space-between;
+            HorizontalLayout {
+                padding-left: 12px;
+                spacing: 8px;
+                alignment: start;
+                Image { source: @image-url("icon.svg"); width: 22px; height: 22px; y: (parent.height - self.height) / 2; }
+                Txt { text: "Relentless"; font-family: Theme.display; font-weight: 800; }
+                if root.can-go-back && !root.expanded: IconButton {
+                    icon: @image-url("icons/back.svg"); label: "Back"; size: 30px; glyph: 18px;
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.go-back(); }
+                }
+            }
+            HorizontalLayout {
+                alignment: end;
+                WindowButton { icon: @image-url("icons/win_min.svg"); label: "Minimize"; clicked => { root.minimize(); } }
+                WindowButton { icon: root.is-maximized ? @image-url("icons/win_restore.svg") : @image-url("icons/win_max.svg"); label: "Maximize"; clicked => { root.toggle-maximize(); } }
+                WindowButton { icon: @image-url("icons/win_close.svg"); label: "Close"; closes: true; clicked => { root.close-window(); } }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ sidebar
+    side := Rectangle {
+        x: 0;
+        y: title-bar.height;
+        width: root.narrow ? 64px : 200px;
+        height: root.height - title-bar.height - root.bar-height;
+        background: Theme.surface;
+        VerticalLayout {
+            padding: 10px;
+            spacing: 4px;
+            NavItem { icon: @image-url("icons/home.svg"); text: "Home"; narrow: root.narrow; on: root.tab == 0; clicked => { root.navigate(0); } }
+            NavItem { icon: @image-url("icons/search.svg"); text: "Search"; narrow: root.narrow; on: root.tab == 1; clicked => { root.navigate(1); } }
+            NavItem { icon: @image-url("icons/library.svg"); text: "Library"; narrow: root.narrow; on: root.tab == 2; clicked => { root.navigate(2); } }
+            NavItem { icon: @image-url("icons/download.svg"); text: "Downloads"; narrow: root.narrow; on: root.tab == 3; clicked => { root.navigate(3); } }
+            NavItem { icon: @image-url("icons/stats.svg"); text: "Stats"; narrow: root.narrow; on: root.tab == 4; clicked => { root.navigate(4); } }
+            Rectangle { vertical-stretch: 1; }
+            NavItem { icon: @image-url("icons/settings.svg"); text: "Settings"; narrow: root.narrow; on: root.tab == 5; clicked => { root.navigate(5); } }
+        }
+    }
+
+    // ------------------------------------------------------------ page
+    page := VerticalLayout {
+        x: side.width;
+        y: title-bar.height;
+        width: root.width - side.width;
+        height: side.height;
+        if root.notice != "": Rectangle {
+            height: 32px;
+            background: Theme.surface-alt;
+            Txt { text: root.notice; x: 28px; width: parent.width - 56px; }
+        }
+        HorizontalLayout {
+            padding-left: 28px;
+            padding-right: 20px;
+            padding-top: 16px;
+            padding-bottom: 6px;
+            spacing: 8px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                if root.heading != "": Heading { text: root.heading; font-size: 28px; font-weight: 800; }
+                if root.subheading != "": Txt { text: root.subheading; color: Theme.muted; }
+            }
+            for b[i] in root.head-buttons: VerticalLayout {
+                alignment: center;
+                Pill { data: b; clicked => { root.head(i); } }
+            }
+        }
+        HorizontalLayout {
+            padding-left: 28px;
+            padding-right: 28px;
+            alignment: start;
+            height: root.search-shown ? 50px : 0px;
+            visible: root.search-shown;
+            search := Field {
+                width: min(620px, page.width - 56px);
+                y: 4px;
+                hint: root.search-hint;
+                text <=> root.search-text;
+                edited(t) => { root.search-edited(t); }
+                accepted(t) => { root.search-accepted(t); }
+                escaped => {
+                    keys.focus();
+                    root.suggestion(-1, false);
+                }
+            }
+        }
+        list := BlockList {
+            vertical-stretch: 1;
+            blocks: root.blocks;
+            act(b, what, i, x, y) => {
+                keys.focus();
+                root.act(b, what, i, x, y);
+            }
+            near-end => { root.near-end(); }
+        }
+        if root.update-text != "": Rectangle {
+            height: 44px;
+            background: Theme.surface-alt;
+            HorizontalLayout {
+                padding-left: 28px;
+                padding-right: 12px;
+                spacing: 8px;
+                Txt { text: root.update-text; horizontal-stretch: 1; }
+                VerticalLayout { alignment: center; Pill { data: { text: "Download", primary: true }; clicked => { root.update-open(); } } }
+                IconButton { icon: @image-url("icons/close.svg"); label: "Hide until next time"; y: 5px; clicked => { root.update-hide(); } }
+            }
+        }
+    }
+
+    // Search suggestions float over the page.
+    if root.suggestions.length > 0 && root.search-shown: Rectangle {
+        x: side.width + 28px;
+        y: title-bar.height + (root.notice != "" ? 32px : 0px) + 108px;
+        width: min(620px, page.width - 56px);
+        height: root.suggestions.length * 38px + 12px;
+        background: Theme.surface;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        VerticalLayout {
+            padding: 6px;
+            for s[i] in root.suggestions: Rectangle {
+                height: 38px;
+                border-radius: 10px;
+                background: pick.has-hover ? Theme.surface-alt : transparent;
+                pick := TouchArea { mouse-cursor: pointer; clicked => { root.suggestion(i, true); } }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    spacing: 10px;
+                    Icon { source: @image-url("icons/search.svg"); width: 17px; colorize: Theme.muted; y: (parent.height - self.height) / 2; }
+                    Txt { text: s; horizontal-stretch: 1; }
+                    IconButton { icon: @image-url("icons/north_west.svg"); label: "Copy to the search box"; y: 2px; clicked => { root.suggestion(i, false); } }
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ full player
+    if root.expanded: full := Rectangle {
+        property <int> shown: root.panel-id;
+        changed shown => { panel-list.content-y = 0; lyric-flick.content-y = 0; }
+        x: 0;
+        y: title-bar.height;
+        width: root.width;
+        height: root.height - title-bar.height - root.bar-height;
+        background: Theme.bg;
+        TouchArea { }
+        IconButton { x: 12px; y: 8px; icon: @image-url("icons/collapse.svg"); label: "Close player"; clicked => { root.expand(false); } }
+        property <length> art-size: min(self.width * 0.5 - 80px, self.height - 130px);
+        VerticalLayout {
+            x: 0;
+            width: parent.width * 0.5;
+            height: parent.height;
+            alignment: center;
+            spacing: 10px;
+            HorizontalLayout {
+                alignment: center;
+                Cover { width: full.art-size; height: self.width; art: root.song-art; size: 720; }
+            }
+            Heading { text: root.song-title; horizontal-alignment: center; font-size: 22px; font-weight: 800; }
+            HorizontalLayout {
+                alignment: center;
+                Txt {
+                    text: root.song-artist;
+                    color: Theme.muted;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.artist(); } }
+                }
+            }
+        }
+        Rectangle {
+            x: full.width * 0.5;
+            y: 8px;
+            width: parent.width * 0.5 - 24px;
+            height: parent.height - 24px;
+            background: Theme.surface;
+            border-radius: 16px;
+            clip: true;
+            HorizontalLayout {
+                x: 0; y: 0; height: 46px; width: 100%;
+                for label[i] in ["UP NEXT", "LYRICS", "RELATED"]: Rectangle {
+                    Txt { text: label; horizontal-alignment: center; font-family: Theme.display; font-weight: 700; font-size: 13px; color: root.panel == i ? Theme.ink : Theme.muted; }
+                    Rectangle { y: parent.height - 2px; height: 2px; background: root.panel == i ? Theme.green : transparent; }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.open-panel(i); } }
+                }
+            }
+            panel-list := BlockList {
+                x: 0; y: 50px; width: 100%; height: parent.height - 54px;
+                visible: root.panel != 1;
+                side: 12px;
+                blocks: root.panel-blocks;
+                act(b, what, i, x, y) => { root.panel-act(b, what, i, x, y); }
+            }
+            lyric-flick := ScrollView {
+                x: 0; y: 50px; width: 100%; height: parent.height - 54px;
+                visible: root.panel == 1;
+                content-width: self.visible-width;
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 10px;
+                    alignment: start;
+                    for line[i] in root.lyrics: Txt {
+                        text: line.text;
+                        wrap: word-wrap;
+                        font-family: Theme.display;
+                        font-weight: 700;
+                        font-size: 20px;
+                        color: !root.synced ? Theme.ink : line.current ? Theme.green-text : Theme.muted;
+                        property <bool> current: line.current;
+                        changed current => {
+                            if self.current {
+                                lyric-flick.content-y = min(0px, max(lyric-flick.visible-height - lyric-flick.content-height, lyric-flick.visible-height / 2 - self.y));
+                            }
+                        }
+                        TouchArea { enabled: root.synced; mouse-cursor: pointer; clicked => { root.lyric(i); } }
+                    }
+                    Txt { text: root.lyrics-source; color: Theme.muted; font-size: 12px; }
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ player bar
+    if root.has-song: Rectangle {
+        x: 0;
+        y: root.height - 80px;
+        width: root.width;
+        height: 80px;
+        background: Theme.surface;
+        Rectangle { y: 0; height: 1px; background: Theme.border; }
+        property <length> side-width: max(180px, self.width * 0.27);
+        Rectangle {
+            x: 14px;
+            width: parent.side-width;
+            TouchArea { mouse-cursor: pointer; clicked => { root.expand(!root.expanded); } }
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout { alignment: center; Cover { width: 56px; height: 56px; art: root.song-art; size: 120; } }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Txt { text: root.song-title; font-family: Theme.display; font-weight: 600; }
+                    Txt { text: root.song-artist; color: Theme.muted; }
+                }
+            }
+        }
+        VerticalLayout {
+            x: parent.side-width + 28px;
+            width: parent.width - 2 * parent.side-width - 56px;
+            alignment: center;
+            spacing: 2px;
+            HorizontalLayout {
+                alignment: center;
+                spacing: 10px;
+                IconButton {
+                    icon: root.mode == 2 ? @image-url("icons/repeat.svg") : root.mode == 3 ? @image-url("icons/repeat_one.svg") : @image-url("icons/shuffle.svg");
+                    label: root.mode == 0 ? "Play in order" : root.mode == 1 ? "Shuffle" : root.mode == 2 ? "Repeat all" : "Repeat one";
+                    on: root.mode != 0;
+                    y: 3px;
+                    clicked => { root.cycle-mode(); }
+                }
+                IconButton { icon: @image-url("icons/previous.svg"); label: "Previous"; y: 3px; clicked => { root.previous(); } }
+                Rectangle {
+                    width: 40px;
+                    height: 40px;
+                    border-radius: 20px;
+                    background: play-area.has-hover ? Theme.green-pressed : Theme.green;
+                    opacity: root.buffering ? 0.55 : 1;
+                    accessible-role: button;
+                    accessible-label: root.playing ? "Pause" : "Play";
+                    Icon { source: root.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg"); colorize: Theme.on-green; width: 22px; height: 22px; }
+                    play-area := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-play(); } }
+                }
+                IconButton { icon: @image-url("icons/next.svg"); label: "Next"; y: 3px; clicked => { root.next(); } }
+                IconButton { icon: @image-url("icons/lyrics.svg"); label: "Lyrics"; y: 3px; on: root.expanded && root.panel == 1; clicked => { root.open-panel(1); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Txt { text: bar.dragging ? "" : root.position-text; color: Theme.muted; font-size: 12px; width: 40px; horizontal-alignment: right; }
+                bar := Slider {
+                    horizontal-stretch: 1;
+                    value: root.position;
+                    maximum: root.length-seconds;
+                    released(v) => { root.seek(v); }
+                }
+                Txt { text: root.length-text; color: Theme.muted; font-size: 12px; width: 40px; }
+            }
+        }
+        HorizontalLayout {
+            x: parent.width - parent.side-width - 14px;
+            width: parent.side-width;
+            alignment: end;
+            spacing: 6px;
+            if !root.narrow: Icon { source: @image-url("icons/volume.svg"); colorize: Theme.muted; y: (parent.height - self.height) / 2; }
+            if !root.narrow: Slider {
+                width: 100px;
+                y: (parent.height - self.height) / 2;
+                value: root.volume;
+                moved(v) => { root.set-volume(v, false); }
+                released(v) => { root.set-volume(v, true); }
+            }
+            IconButton { icon: @image-url("icons/more.svg"); label: "More"; y: (parent.height - self.height) / 2; clicked(x, y) => { root.song-menu(x, y); } }
+            IconButton { icon: root.expanded ? @image-url("icons/collapse.svg") : @image-url("icons/chevron.svg"); label: "Player"; y: (parent.height - self.height) / 2; clicked => { root.expand(!root.expanded); } }
+        }
+    }
+
+    // ------------------------------------------------------------ toast, menu, dialog
+    if root.toast != "": Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - root.bar-height - 60px;
+        width: min(root.width - 40px, toast-text.preferred-width + 36px);
+        height: 40px;
+        border-radius: 20px;
+        background: Theme.ink;
+        toast-text := Txt { x: 18px; width: parent.width - 36px; text: root.toast; color: Theme.bg; horizontal-alignment: center; }
+    }
+
+    if root.menu.length > 0: TouchArea {
+        pointer-event(event) => { if event.kind == PointerEventKind.down { root.menu-pick(-1); } }
+        Rectangle {
+            width: 230px;
+            height: root.menu.length * 38px + 12px;
+            x: max(8px, min(root.menu-x, root.width - self.width - 8px));
+            y: max(8px, min(root.menu-y, root.height - self.height - 8px));
+            background: Theme.surface;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            VerticalLayout {
+                padding: 6px;
+                for item[i] in root.menu: Rectangle {
+                    height: 38px;
+                    border-radius: 8px;
+                    background: choose.has-hover ? Theme.surface-alt : transparent;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        spacing: 12px;
+                        Icon { source: item.icon; width: 18px; y: (parent.height - self.height) / 2; }
+                        Txt { text: item.text; horizontal-stretch: 1; }
+                    }
+                    choose := TouchArea { clicked => { root.menu-pick(i); } }
+                }
+            }
+        }
+    }
+
+    if root.dialog-open: Rectangle {
+        background: Theme.overlay;
+        TouchArea { }
+        Rectangle {
+            width: 440px;
+            height: box.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: Theme.bg;
+            border-radius: 16px;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            box := VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Heading { text: root.dialog-title; }
+                if root.dialog-body != "": Txt { text: root.dialog-body; color: Theme.muted; wrap: word-wrap; }
+                if root.dialog-input: Field {
+                    hint: "Name";
+                    text <=> root.dialog-text;
+                    init => { self.take-focus(); }
+                    accepted => { root.dialog-button(root.dialog-buttons.length - 1); }
+                }
+                if root.dialog-rows.length > 0: ScrollView {
+                    height: min(320px, root.dialog-rows.length * 52px);
+                    content-width: self.visible-width;
+                    VerticalLayout {
+                        for row[i] in root.dialog-rows: Rectangle {
+                            height: 52px;
+                            border-radius: 10px;
+                            background: row.selected ? Theme.green-soft : choose-row.has-hover ? Theme.surface-alt : transparent;
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 12px;
+                                spacing: 12px;
+                                VerticalLayout { alignment: center; Cover { width: 40px; height: 40px; art: row.art; size: 80; round: row.round; } }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    Txt { text: row.title; font-weight: 600; }
+                                    if row.subtitle != "": Txt { text: row.subtitle; color: Theme.muted; font-size: 12px; }
+                                }
+                                if row.selected: Icon { source: @image-url("icons/check.svg"); colorize: Theme.green-text; y: (parent.height - self.height) / 2; }
+                            }
+                            choose-row := TouchArea { mouse-cursor: pointer; clicked => { root.dialog-row(i); } }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    for b[i] in root.dialog-buttons: Pill { data: b; clicked => { root.dialog-button(i); } }
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ resize edges of the frameless window
+    for edge[i] in [
+        { x: 0px, y: 4px, w: 4px, h: root.height - 8px, cursor: 0 },
+        { x: root.width - 4px, y: 4px, w: 4px, h: root.height - 8px, cursor: 0 },
+        { x: 8px, y: 0px, w: root.width - 16px, h: 4px, cursor: 1 },
+        { x: 8px, y: root.height - 4px, w: root.width - 16px, h: 4px, cursor: 1 },
+        { x: 0px, y: 0px, w: 8px, h: 4px, cursor: 2 },
+        { x: root.width - 8px, y: 0px, w: 8px, h: 4px, cursor: 3 },
+        { x: 0px, y: root.height - 4px, w: 8px, h: 4px, cursor: 3 },
+        { x: root.width - 8px, y: root.height - 4px, w: 8px, h: 4px, cursor: 2 },
+    ]: TouchArea {
+        x: edge.x;
+        y: edge.y;
+        width: edge.w;
+        height: edge.h;
+        enabled: !root.is-maximized;
+        mouse-cursor: root.is-maximized ? default : edge.cursor == 0 ? ew-resize : edge.cursor == 1 ? ns-resize : edge.cursor == 2 ? nwse-resize : nesw-resize;
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down { root.resize-window(i); }
+        }
+    }
+}

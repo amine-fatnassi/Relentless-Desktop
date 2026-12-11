@@ -1,0 +1,224 @@
+// Colours (the Android app's tokens), the data the Rust side fills in, and small shared pieces.
+import "../assets/plus_jakarta_sans.ttf";
+import "../assets/roboto.ttf";
+
+export global Theme {
+    in property <bool> dark: true;
+    out property <color> bg: dark ? #0e1c23 : #ffffff;
+    out property <color> surface: dark ? #13252e : #f6fbf8;
+    out property <color> surface-alt: dark ? #1a2f39 : #eaf8f0;
+    out property <color> green: #3ddc84;
+    out property <color> green-pressed: dark ? #34c97a : #32cc77;
+    out property <color> green-text: dark ? #3ddc84 : #0e7c44;
+    out property <color> green-soft: dark ? #3ddc841f : #eaf8f0;
+    out property <color> ink: dark ? #e9f0f2 : #073042;
+    out property <color> muted: dark ? #a6b8c0 : #4b6572;
+    out property <color> on-green: #073042;
+    out property <color> border: dark ? #2a414c : #dde9e2;
+    out property <color> border-strong: dark ? #5f7d8a : #a7bfb2;
+    out property <color> red: dark ? #f87171 : #dc2626;
+    out property <color> overlay: dark ? #0000008c : #07304273;
+    out property <string> display: "Plus Jakarta Sans";
+    out property <string> body: "Roboto";
+}
+
+/// Covers are asked for by address; `version` changes when more have arrived.
+export global Covers {
+    pure callback get(string, int, int) -> image;
+    in property <int> version;
+}
+
+export struct Cell {
+    art: string,
+    title: string,
+    subtitle: string,
+    note: string,
+    number: string,
+    current: bool,
+    selected: bool,
+    // 0 nothing, 1 downloaded, 2 failed, 3 downloading
+    mark: int,
+    percent: string,
+    round: bool,
+    playable: bool,
+}
+
+export struct Btn {
+    text: string,
+    icon: image,
+    primary: bool,
+    danger: bool,
+    on: bool,
+}
+
+export struct Block {
+    // 0 heading, 1 song, 2 cards, 3 page header, 4 buttons, 5 chips, 6 setting, 7 note, 8 empty, 9 figures, 10 bars, 11 loading
+    kind: int,
+    title: string,
+    subtitle: string,
+    cell: Cell,
+    cards: [Cell],
+    buttons: [Btn],
+    values: [float],
+    offset: int,
+    checked: bool,
+    switch: bool,
+    draggable: bool,
+}
+
+export struct Lyric { text: string, current: bool }
+
+export component Txt inherits Text {
+    color: Theme.ink;
+    font-family: Theme.body;
+    font-size: 14px;
+    overflow: elide;
+    vertical-alignment: center;
+}
+
+export component Heading inherits Txt {
+    font-family: Theme.display;
+    font-weight: 700;
+    font-size: 19px;
+}
+
+export component Icon inherits Image {
+    width: 20px;
+    height: 20px;
+    colorize: Theme.ink;
+    image-fit: contain;
+}
+
+export component Cover inherits Rectangle {
+    in property <string> art;
+    in property <int> size: 96;
+    in property <bool> round;
+    background: Theme.surface-alt;
+    border-radius: round ? self.width / 2 : min(12px, self.width / 6);
+    clip: true;
+    Icon {
+        source: @image-url("icons/music.svg");
+        colorize: Theme.muted;
+        width: parent.width * 40%;
+        height: self.width;
+    }
+    Image {
+        width: 100%;
+        height: 100%;
+        image-fit: cover;
+        source: Covers.get(root.art, root.size, Covers.version);
+    }
+}
+
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> on;
+    in property <length> size: 34px;
+    in property <length> glyph: 20px;
+    in property <angle> turn;
+    in property <string> label;
+    callback clicked(length, length);
+    width: size;
+    height: size;
+    border-radius: size / 2;
+    background: area.has-hover ? Theme.surface-alt : on ? Theme.green-soft : transparent;
+    accessible-role: button;
+    accessible-label: label;
+    Icon {
+        source: root.icon;
+        width: root.glyph;
+        height: root.glyph;
+        colorize: root.on ? Theme.green-text : area.has-hover ? Theme.ink : Theme.muted;
+    }
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+    }
+}
+
+export component Pill inherits Rectangle {
+    in property <Btn> data;
+    callback clicked();
+    height: 36px;
+    width: row.preferred-width;
+    border-radius: 18px;
+    border-width: 1px;
+    border-color: data.primary || data.on ? Theme.green : data.danger ? Theme.red : Theme.border-strong;
+    background: data.primary || data.on ? (area.has-hover ? Theme.green-pressed : Theme.green) : area.has-hover ? Theme.surface-alt : transparent;
+    accessible-role: button;
+    accessible-label: data.text;
+    property <color> content: data.primary || data.on ? Theme.on-green : data.danger ? Theme.red : Theme.ink;
+    row := HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 6px;
+        alignment: center;
+        if data.icon.width > 0: Icon {
+            source: data.icon;
+            width: 17px;
+            colorize: root.content;
+            y: (parent.height - self.height) / 2;
+        }
+        if data.text != "": Txt {
+            text: data.text;
+            color: root.content;
+            font-family: Theme.display;
+            font-weight: 600;
+        }
+    }
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// A slim progress bar that can be clicked or dragged.
+export component Slider inherits Rectangle {
+    in property <float> value;
+    in property <float> maximum: 1;
+    out property <bool> dragging: area.pressed;
+    out property <float> shown: area.pressed ? drag-value : value;
+    callback moved(float);
+    callback released(float);
+    property <float> drag-value;
+    property <float> part: max(0, min(1, shown / max(0.001, maximum)));
+    height: 18px;
+    Rectangle {
+        height: area.has-hover || area.pressed ? 6px : 4px;
+        border-radius: 3px;
+        background: Theme.border;
+        Rectangle {
+            x: 0;
+            width: parent.width * root.part;
+            border-radius: 3px;
+            background: Theme.green;
+        }
+    }
+    Rectangle {
+        width: area.has-hover || area.pressed ? 14px : 10px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.ink;
+        x: (root.width - self.width) * root.part;
+        y: (root.height - self.height) / 2;
+    }
+    area := TouchArea {
+        mouse-cursor: pointer;
+        function at() -> float { return max(0, min(1, self.mouse-x / self.width)) * root.maximum; }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                root.drag-value = self.at();
+                root.moved(root.drag-value);
+            }
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.up {
+                root.released(root.drag-value);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.drag-value = self.at();
+                root.moved(root.drag-value);
+            }
+        }
+    }
+}

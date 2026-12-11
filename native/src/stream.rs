@@ -223,6 +223,9 @@ impl Streams {
 
     /// The `index`th 1 MB piece of a stream, with the stream's total length and type.
     pub async fn chunk(&self, id: &str, index: u64) -> Result<(Vec<u8>, u64, String)> {
+        // A piece asked for twice at once is fetched once.
+        let piece = self.lock_for(&format!("{id}#{index}"));
+        let _only = piece.lock().await;
         if let Some(itag) = self.remembered(id) {
             if let Some(hit) = self.cached(&self.song_dir(id, itag), index) {
                 return Ok(hit);
@@ -261,6 +264,28 @@ impl Streams {
             return Ok((bytes, r.len, r.mime));
         }
         Err(last)
+    }
+
+    /// Starts fetching pieces `from..` of a song all at once (the decoder reads through the whole file before the
+    /// first sound, and one piece after another takes seconds). Long streams are fetched only in part.
+    pub fn fetch_ahead(self: &Arc<Self>, id: &str, len: u64, from: u64) -> Vec<tokio::task::JoinHandle<()>> {
+        let total = len.div_ceil(CHUNK);
+        (from..total.min(from + 16))
+            .map(|index| {
+                let (streams, id) = (self.clone(), id.to_string());
+                tokio::spawn(async move {
+                    let _ = streams.chunk(&id, index).await;
+                })
+            })
+            .collect()
+    }
+
+    /// Gets a song ready before it is asked for: its link and its pieces, saved in the play cache.
+    pub async fn prefetch(self: &Arc<Self>, id: &str) {
+        let Ok((_, len, _)) = self.chunk(id, 0).await else { return };
+        for task in self.fetch_ahead(id, len, 1) {
+            let _ = task.await;
+        }
     }
 
     /// Drops the least recently saved songs once the play cache passes its limit.

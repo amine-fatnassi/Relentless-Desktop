@@ -22,6 +22,10 @@ impl Remote {
     /// Blocking: fetches the first piece, which also tells the length.
     pub fn open(streams: Arc<Streams>, runtime: tokio::runtime::Handle, id: &str) -> Result<Remote, String> {
         let (bytes, len, _) = runtime.block_on(streams.chunk(id, 0)).map_err(|e| e.message)?;
+        {
+            let _inside = runtime.enter();
+            streams.fetch_ahead(id, len, 1);
+        }
         Ok(Remote { streams, runtime, id: id.into(), len, position: 0, piece: (0, bytes) })
     }
 
@@ -316,6 +320,34 @@ mod tests {
     use super::*;
     use crate::innertube::InnerTube;
     use crate::store::Store;
+
+    /// Click to first sound, for songs not played before and for one fetched ahead.
+    #[test]
+    #[ignore]
+    fn start_time_cold_and_prefetched() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let dir = std::env::temp_dir().join("relentless-timing");
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Arc::new(Store::open(dir.clone()));
+        let api = Arc::new(InnerTube::new(reqwest::Client::new(), store.clone()));
+        let streams = Arc::new(Streams::new(api, store, std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("bin")));
+        let start = |id: &str| {
+            let t = std::time::Instant::now();
+            let mut source = decoder(Box::new(Remote::open(streams.clone(), runtime.handle().clone(), id).unwrap())).unwrap();
+            let _first: Vec<f32> = source.by_ref().take(4096).collect();
+            t.elapsed()
+        };
+        let t = std::time::Instant::now();
+        let _ = runtime.block_on(streams.resolve("60ItHLz5WEA"));
+        println!("link lookup alone (60ItHLz5WEA): {:?}", t.elapsed());
+        println!("cold  dQw4w9WgXcQ: {:?}", start("dQw4w9WgXcQ"));
+        println!("cold  9bZkp7q19f0: {:?}", start("9bZkp7q19f0"));
+        let t = std::time::Instant::now();
+        runtime.block_on(streams.prefetch("kJQP7kiw5Fk"));
+        println!("prefetch of kJQP7kiw5Fk took {:?} (in the background)", t.elapsed());
+        println!("after prefetch kJQP7kiw5Fk: {:?}", start("kJQP7kiw5Fk"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     /// Needs the network: `cargo test -- --ignored --nocapture`.
     #[test]

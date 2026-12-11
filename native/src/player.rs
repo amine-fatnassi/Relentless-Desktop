@@ -42,6 +42,8 @@ pub struct Player {
     /// Changes only when a new queue starts; late radio answers are matched on it.
     queue_id: u64,
     retried: bool,
+    /// The song already being got ready, so it is asked for once.
+    prefetched: Option<String>,
     failed_at: u64,
     started_at: i64,
     /// Listening time from before a recovery.
@@ -400,8 +402,34 @@ pub fn cycle_mode(host: &mut impl Host) {
     host.player_changed();
 }
 
+/// Gets the next song's link and first pieces while the current one plays, so moving on is instant.
+fn prefetch_next(host: &mut impl Host) {
+    let runtime = host.runtime();
+    let (p, core) = host.parts();
+    let next = if p.mode == REPEAT_ONE {
+        return;
+    } else if p.index + 1 < p.queue.len() {
+        p.index + 1
+    } else if p.mode == REPEAT_ALL {
+        0
+    } else {
+        return;
+    };
+    let Some(song) = p.queue.get(next) else { return };
+    if p.prefetched.as_deref() == Some(song.id.as_str()) || song.id.starts_with("local:") || core.downloads.file(&song.id).is_some() {
+        return;
+    }
+    p.prefetched = Some(song.id.clone());
+    let id = song.id.clone();
+    runtime.spawn(async move { core.streams.prefetch(&id).await });
+}
+
 /// Called a few times a second: moves on when a song ends, and recovers one that stopped early.
 pub fn tick(host: &mut impl Host) {
+    let (p, _) = host.parts();
+    if p.track.as_ref().is_some_and(|t| t.shared.position_ms() > 4000) {
+        prefetch_next(host);
+    }
     let (p, _) = host.parts();
     let Some(track) = &p.track else { return };
     let position = track.shared.position_ms();

@@ -1,64 +1,147 @@
-﻿# Relentless for Windows
+﻿<div align="center">
 
-A native YouTube Music player for Windows, the desktop sibling of the Android app
-[Relentless](https://github.com/amine-fatnassi/Relentless). No browser engine in the player: the interface is drawn
+<img src="icon.svg" width="96" alt="Relentless">
 
-<p align="center">
-  <img src="docs/screenshots/home.png" width="49%" alt="Home">
-  <img src="docs/screenshots/search.png" width="49%" alt="Search">
-  <img src="docs/screenshots/playing.png" width="49%" alt="Playing">
-  <img src="docs/screenshots/now-playing.png" width="49%" alt="Now playing with synced lyrics">
-</p>
-by [Slint](https://slint.dev) and sound is decoded and played by Rust.
+# Relentless
 
-### Resource use
+**YouTube Music for Windows, drawn and played in pure Rust.**
 
-Measured on Windows 10 (release build, 1180x780 window, 100% scaling) with the counter behind Task Manager's
-*Memory* column (private working set), averaged over 10 s:
+Opens in about 65 ms. Sits at 15 MB of memory.
 
-| State | Memory | CPU |
-|---|---|---|
-| Open on Home, nothing playing | 15 MB | 0 ms in 10 s |
-| Playing a song | 19 MB | about 2% of one core |
-| Playing, hidden in the tray | 19 MB | about 2% of one core |
-| Paused (the sound device is released after 20 s) | 18 MB | 0 ms in 10 s |
+[![Release](https://img.shields.io/github/v/release/amine-fatnassi/Relentless-Desktop?color=3ddc84&labelColor=14191c&style=flat-square)](https://github.com/amine-fatnassi/Relentless-Desktop/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/amine-fatnassi/Relentless-Desktop/total?color=3ddc84&labelColor=14191c&style=flat-square)](https://github.com/amine-fatnassi/Relentless-Desktop/releases)
+[![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-3ddc84?labelColor=14191c&style=flat-square)](#install)
+[![License](https://img.shields.io/badge/license-GPL--3.0-3ddc84?labelColor=14191c&style=flat-square)](native/LICENSE)
 
-The Total working set Task Manager shows in its Details tab is higher (42 to 50 MB) because it counts the
-shared Windows libraries the app maps. Sign-in runs in a separate short-lived process.
+[**Download for Windows**](https://github.com/amine-fatnassi/Relentless-Desktop/releases/latest) · [Features](#features) · [Performance](#performance) · [Shortcuts](#keyboard) · [Build](#build)
 
-## What's in it
+<br>
 
-- Home feed, search (suggestions, filters, past searches), your library, album, playlist and artist pages
-- Radio that keeps going, play next, queue, shuffle, repeat, synced lyrics, related songs
-- Downloads for offline play (songs, playlists, albums), music files from your PC
-- Edit your own playlists: add, remove, drag to reorder, create, delete
-- Stats from what you've played, light and dark theme, data saver
-- Its own title bar and window controls, tray icon, media keys and the Windows media panel, one running copy
-- Sign in with your Google account in a small separate window that closes when done. The app never sees your
-  password; the session cookie is stored encrypted for your Windows user (DPAPI)
+<img src="docs/screenshots/playing.png" alt="Relentless playing VILLAIN by K/DA, with the queue on the right">
+
+</div>
+
+<br>
+
+## Features
+
+**Listen**
+- Home feed, search with suggestions and filters, album, playlist and artist pages
+- Radio that keeps going, play next, queue, shuffle and repeat
+- Time-synced lyrics that follow the song, click a line to jump to it
+- Related songs for whatever is playing
+
+**Keep**
+- Download songs, albums and playlists for offline play
+- Play music files from your PC next to your YouTube Music library
+- Create and edit your own playlists, drag songs to reorder
+- Listening stats built from what you actually played
+
+**Feels like Windows**
+- Dark and light theme, following the system by default
+- A slim title bar of its own, tray icon, one running copy
+- Media keys and the Windows media panel
+- Keeps playing from the tray when the window is closed
+- Sign in with your Google account in a small separate window. The app never sees your password, and the session is stored encrypted for your Windows user (DPAPI)
+
+<br>
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/search.png" alt="Search results for VILLAIN"></td>
+    <td width="50%"><img src="docs/screenshots/lyrics.png" alt="Synced lyrics"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Search</sub></td>
+    <td align="center"><sub>Synced lyrics</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/home.png" alt="Home, dark theme"></td>
+    <td width="50%"><img src="docs/screenshots/light.png" alt="Home, light theme"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Home, dark</sub></td>
+    <td align="center"><sub>Home, light</sub></td>
+  </tr>
+</table>
+
+<br>
+
+## Performance
+
+Relentless is a single native executable. The interface is drawn by [Slint](https://slint.dev) with its software
+renderer and audio is decoded by [Rust](https://www.rust-lang.org) (symphonia and rodio), so it needs no GPU and
+almost no memory.
+
+| | |
+|---|---|
+| **Time to window** | **about 65 ms** (62 to 95 ms over 8 launches) |
+| **Memory, idle on Home** | **15 MB** |
+| **Memory, playing** | **22 MB** |
+| **CPU, idle** | 0.3% of one core |
+| **CPU, playing** | about 2.5% of one core |
+| **Installer** | 32 MB, per user, no admin rights |
+
+<sub>Measured on Windows 10, release build, 1180 x 780 window, 100% scaling. Time to window is from launching the
+process until its window is visible. Memory is the private working set (the *Memory* column in Task Manager).
+Task Manager's Details tab shows a higher total because it also counts the Windows libraries the app shares with
+every other program.</sub>
+
+<br>
+
+## Install
+
+1. Download `relentless_<version>_x64-setup.exe` from the [latest release](https://github.com/amine-fatnassi/Relentless-Desktop/releases/latest).
+2. Run it. It installs for your user and needs no administrator rights.
+
+Windows 10 or 11, 64-bit. Signing in uses the WebView2 runtime that ships with Windows 11 and most Windows 10
+installs. The installer isn't code-signed yet, so SmartScreen may ask you to choose *More info*, then *Run anyway*.
+
+Your data lives in `%LOCALAPPDATA%\com.relentless.desktop`. Set `RELENTLESS_DATA` to use another folder.
+
+<br>
+
+## Keyboard
+
+| Key | Action |
+|---|---|
+| `Space` | Play / pause |
+| `←` `→` | Seek 5 seconds |
+| `Ctrl` + `←` `→` | Previous / next song |
+| `Ctrl` + `F` | Search |
+| `Ctrl` + click, `Shift` + click | Select several songs |
+| `Esc` | Close menu, player or go back |
+| Right click | Song and card menu |
+
+<br>
 
 ## Build
 
-You need Rust (MSVC toolchain), the Visual Studio Build Tools (C++ workload) and the Windows SDK.
+You need Rust (MSVC toolchain), the Visual Studio Build Tools with the C++ workload, and the Windows SDK.
 
 ```powershell
 cd native
 cargo run --release          # run it
 cargo test                   # unit tests
 cargo test -- --ignored      # also the live checks against YouTube (network)
+
 cargo install cargo-packager --locked
-cargo packager --release     # installer: native/target/installer/relentless_<version>_x64-setup.exe
+cargo packager --release     # native/target/installer/relentless_<version>_x64-setup.exe
 ```
 
-`bin/yt-dlp.exe` and `bin/qjs.exe` are bundled in the installer: yt-dlp is the backup route when YouTube refuses a
-direct link, and it updates itself weekly. Signing in needs Microsoft's WebView2 runtime (part of Windows 11 and
-most Windows 10 installs); the player itself doesn't use it.
+`native/bin` holds `yt-dlp.exe` and `qjs.exe`. They are bundled into the installer as the backup route when YouTube
+refuses a direct link, and yt-dlp updates itself weekly.
 
-`RELENTLESS_DATA` points the app at another data folder (used for testing). By default data lives in
-`%LOCALAPPDATA%\com.relentless.desktop`.
+<br>
 
-## Credits and licence
+## Credits
 
-GPL-3.0-or-later (see `native/LICENSE`). The YouTube Music code is ported from the Android app, which builds on
-Prism. Uses [Slint](https://slint.dev) (GPL-3.0 option), rodio and symphonia,
-yt-dlp and QuickJS-ng, and lyrics from [LRCLIB](https://lrclib.net).
+Relentless for Windows is the desktop sibling of the Android app [Relentless](https://github.com/amine-fatnassi/Relentless).
+The YouTube Music code is ported from it and builds on Prism. Made with [Slint](https://slint.dev),
+[rodio](https://github.com/RustAudio/rodio), [symphonia](https://github.com/pdeljanov/Symphonia),
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) and [QuickJS-ng](https://github.com/quickjs-ng/quickjs). Lyrics from
+[LRCLIB](https://lrclib.net).
+
+Released under the [GPL-3.0-or-later](native/LICENSE) licence.

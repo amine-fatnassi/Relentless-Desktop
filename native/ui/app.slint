@@ -1,4 +1,4 @@
-// The window: our own title bar, the sidebar, the page, the player bar and the full player.
+﻿// The window: our own title bar, the sidebar, the page, the player bar and the full player.
 import { ScrollView, Palette } from "std-widgets.slint";
 import { Theme, Covers, Cell, Btn, Block, Lyric, Txt, Heading, Icon, Cover, IconButton, Pill, Slider } from "base.slint";
 import { BlockList } from "blocks.slint";
@@ -14,7 +14,7 @@ component WindowButton inherits Rectangle {
     background: area.has-hover ? (closes ? #e81123 : Theme.surface-alt) : transparent;
     accessible-role: button;
     accessible-label: label;
-    Icon { source: root.icon; width: 22px; height: 22px; colorize: area.has-hover && root.closes ? white : Theme.ink; }
+    Icon { source: root.icon; width: 20px; height: 20px; colorize: area.has-hover && root.closes ? white : Theme.ink; }
     area := TouchArea { clicked => { root.clicked(); } }
 }
 
@@ -24,19 +24,20 @@ component NavItem inherits Rectangle {
     in property <bool> on;
     in property <bool> narrow;
     callback clicked();
-    height: 42px;
-    border-radius: 12px;
-    background: on ? Theme.green-soft : area.has-hover ? Theme.surface-alt : transparent;
+    height: 36px;
+    border-radius: 6px;
+    background: on ? Theme.surface-alt : area.has-hover ? Theme.surface : transparent;
     accessible-role: button;
     accessible-label: text;
+    if on: Rectangle { x: 0; y: (parent.height - self.height) / 2; width: 3px; height: 16px; border-radius: 2px; background: Theme.green; }
     HorizontalLayout {
-        padding-left: 12px;
+        padding-left: 14px;
         spacing: 12px;
         alignment: start;
-        Icon { source: root.icon; colorize: root.on ? Theme.green-text : Theme.muted; y: (parent.height - self.height) / 2; }
-        if !narrow: Txt { text: root.text; font-family: Theme.display; font-weight: 600; color: root.on ? Theme.green-text : Theme.muted; }
+        Icon { source: root.icon; width: 18px; height: 18px; colorize: root.on ? Theme.green-text : Theme.muted; y: (parent.height - self.height) / 2; }
+        if !narrow: Txt { text: root.text; font-weight: root.on ? 600 : 400; color: root.on ? Theme.ink : Theme.muted; }
     }
-    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    area := TouchArea { clicked => { root.clicked(); } }
 }
 
 component Field inherits Rectangle {
@@ -46,20 +47,21 @@ component Field inherits Rectangle {
     callback accepted(string);
     callback escaped();
     public function take-focus() { input.focus(); }
-    height: 40px;
-    border-radius: 20px;
+    height: 34px;
+    border-radius: 6px;
     background: Theme.surface;
     border-width: 1px;
     border-color: input.has-focus ? Theme.green : Theme.border-strong;
-    Txt { x: 16px; width: parent.width - 32px; text: root.hint; color: Theme.muted; visible: input.text == ""; }
+    Icon { source: @image-url("icons/search.svg"); x: 10px; y: (parent.height - self.height) / 2; width: 16px; height: 16px; colorize: Theme.muted; }
+    Txt { x: 34px; width: parent.width - 46px; text: root.hint; color: Theme.muted; visible: input.text == ""; }
     input := TextInput {
-        x: 16px;
-        width: parent.width - 32px;
+        x: 34px;
+        width: parent.width - 46px;
         height: 22px;
         y: (parent.height - self.height) / 2;
         color: Theme.ink;
         font-family: Theme.body;
-        font-size: 14px;
+        font-size: 13px;
         single-line: true;
         vertical-alignment: center;
         selection-background-color: Theme.green;
@@ -178,7 +180,7 @@ export component App inherits Window {
     changed dark => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
 
     property <bool> narrow: self.width < 1000px;
-    property <length> bar-height: has-song ? 80px : 0px;
+    property <length> bar-height: has-song ? 72px : 0px;
     changed page-width => { self.width-changed(); }
 
     forward-focus: keys;
@@ -202,8 +204,8 @@ export component App inherits Window {
     title-bar := Rectangle {
         x: 0;
         y: 0;
-        height: 38px;
-        background: Theme.surface;
+        height: 32px;
+        background: Theme.sidebar;
         TouchArea {
             property <bool> dragging;
             pointer-event(event) => {
@@ -223,10 +225,10 @@ export component App inherits Window {
                 padding-left: 12px;
                 spacing: 8px;
                 alignment: start;
-                Image { source: @image-url("icon.svg"); width: 22px; height: 22px; y: (parent.height - self.height) / 2; }
-                Txt { text: "Relentless"; font-family: Theme.display; font-weight: 800; }
+                Image { source: @image-url("icon.svg"); width: 16px; height: 16px; y: (parent.height - self.height) / 2; }
+                Txt { text: "Relentless"; font-size: 12px; }
                 if root.can-go-back && !root.expanded: IconButton {
-                    icon: @image-url("icons/back.svg"); label: "Back"; size: 30px; glyph: 18px;
+                    icon: @image-url("icons/back.svg"); label: "Back"; size: 26px; glyph: 16px;
                     y: (parent.height - self.height) / 2;
                     clicked => { root.go-back(); }
                 }
@@ -244,12 +246,13 @@ export component App inherits Window {
     side := Rectangle {
         x: 0;
         y: title-bar.height;
-        width: root.narrow ? 64px : 200px;
+        width: root.narrow ? 56px : 216px;
         height: root.height - title-bar.height - root.bar-height;
-        background: Theme.surface;
+        background: Theme.sidebar;
+        Rectangle { x: parent.width - 1px; width: 1px; background: Theme.border; }
         VerticalLayout {
-            padding: 10px;
-            spacing: 4px;
+            padding: 8px;
+            spacing: 2px;
             NavItem { icon: @image-url("icons/home.svg"); text: "Home"; narrow: root.narrow; on: root.tab == 0; clicked => { root.navigate(0); } }
             NavItem { icon: @image-url("icons/search.svg"); text: "Search"; narrow: root.narrow; on: root.tab == 1; clicked => { root.navigate(1); } }
             NavItem { icon: @image-url("icons/library.svg"); text: "Library"; narrow: root.narrow; on: root.tab == 2; clicked => { root.navigate(2); } }
@@ -280,7 +283,7 @@ export component App inherits Window {
             VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
-                if root.heading != "": Heading { text: root.heading; font-size: 28px; font-weight: 800; }
+                if root.heading != "": Heading { text: root.heading; font-size: 26px; font-weight: 700; }
                 if root.subheading != "": Txt { text: root.subheading; color: Theme.muted; }
             }
             for b[i] in root.head-buttons: VerticalLayout {
@@ -332,21 +335,21 @@ export component App inherits Window {
 
     // Search suggestions float over the page.
     if root.suggestions.length > 0 && root.search-shown: Rectangle {
-        x: side.width + 28px;
-        y: title-bar.height + (root.notice != "" ? 32px : 0px) + 108px;
+        x: search.absolute-position.x;
+        y: search.absolute-position.y + search.height + 4px;
         width: min(620px, page.width - 56px);
-        height: root.suggestions.length * 38px + 12px;
+        height: root.suggestions.length * 34px + 8px;
         background: Theme.surface;
-        border-radius: 16px;
+        border-radius: 8px;
         border-width: 1px;
         border-color: Theme.border-strong;
         VerticalLayout {
-            padding: 6px;
+            padding: 4px;
             for s[i] in root.suggestions: Rectangle {
-                height: 38px;
-                border-radius: 10px;
+                height: 34px;
+                border-radius: 4px;
                 background: pick.has-hover ? Theme.surface-alt : transparent;
-                pick := TouchArea { mouse-cursor: pointer; clicked => { root.suggestion(i, true); } }
+                pick := TouchArea { clicked => { root.suggestion(i, true); } }
                 HorizontalLayout {
                     padding-left: 10px;
                     spacing: 10px;
@@ -380,7 +383,7 @@ export component App inherits Window {
                 alignment: center;
                 Cover { width: full.art-size; height: self.width; art: root.song-art; size: 720; }
             }
-            Heading { text: root.song-title; horizontal-alignment: center; font-size: 22px; font-weight: 800; }
+            Heading { text: root.song-title; horizontal-alignment: center; font-size: 22px; font-weight: 700; }
             HorizontalLayout {
                 alignment: center;
                 Txt {
@@ -396,14 +399,14 @@ export component App inherits Window {
             width: parent.width * 0.5 - 24px;
             height: parent.height - 24px;
             background: Theme.surface;
-            border-radius: 16px;
+            border-radius: 8px;
             clip: true;
             HorizontalLayout {
                 x: 0; y: 0; height: 46px; width: 100%;
                 for label[i] in ["UP NEXT", "LYRICS", "RELATED"]: Rectangle {
-                    Txt { text: label; horizontal-alignment: center; font-family: Theme.display; font-weight: 700; font-size: 13px; color: root.panel == i ? Theme.ink : Theme.muted; }
+                    Txt { text: label; horizontal-alignment: center; font-weight: 600; font-size: 12px; color: root.panel == i ? Theme.ink : Theme.muted; }
                     Rectangle { y: parent.height - 2px; height: 2px; background: root.panel == i ? Theme.green : transparent; }
-                    TouchArea { mouse-cursor: pointer; clicked => { root.open-panel(i); } }
+                    TouchArea { clicked => { root.open-panel(i); } }
                 }
             }
             panel-list := BlockList {
@@ -424,9 +427,8 @@ export component App inherits Window {
                     for line[i] in root.lyrics: Txt {
                         text: line.text;
                         wrap: word-wrap;
-                        font-family: Theme.display;
-                        font-weight: 700;
-                        font-size: 20px;
+                        font-weight: 600;
+                        font-size: 22px;
                         color: !root.synced ? Theme.ink : line.current ? Theme.green-text : Theme.muted;
                         property <bool> current: line.current;
                         changed current => {
@@ -434,7 +436,7 @@ export component App inherits Window {
                                 lyric-flick.content-y = min(0px, max(lyric-flick.visible-height - lyric-flick.content-height, lyric-flick.visible-height / 2 - self.y));
                             }
                         }
-                        TouchArea { enabled: root.synced; mouse-cursor: pointer; clicked => { root.lyric(i); } }
+                        TouchArea { enabled: root.synced; clicked => { root.lyric(i); } }
                     }
                     Txt { text: root.lyrics-source; color: Theme.muted; font-size: 12px; }
                 }
@@ -445,24 +447,24 @@ export component App inherits Window {
     // ------------------------------------------------------------ player bar
     if root.has-song: Rectangle {
         x: 0;
-        y: root.height - 80px;
+        y: root.height - 72px;
         width: root.width;
-        height: 80px;
+        height: 72px;
         background: Theme.surface;
         Rectangle { y: 0; height: 1px; background: Theme.border; }
         property <length> side-width: max(180px, self.width * 0.27);
         Rectangle {
             x: 14px;
             width: parent.side-width;
-            TouchArea { mouse-cursor: pointer; clicked => { root.expand(!root.expanded); } }
+            TouchArea { clicked => { root.expand(!root.expanded); } }
             HorizontalLayout {
                 spacing: 12px;
-                VerticalLayout { alignment: center; Cover { width: 56px; height: 56px; art: root.song-art; size: 120; } }
+                VerticalLayout { alignment: center; Cover { width: 48px; height: 48px; art: root.song-art; size: 120; } }
                 VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
-                    Txt { text: root.song-title; font-family: Theme.display; font-weight: 600; }
-                    Txt { text: root.song-artist; color: Theme.muted; }
+                    Txt { text: root.song-title; font-weight: 600; }
+                    Txt { text: root.song-artist; color: Theme.muted; font-size: 12px; }
                 }
             }
         }
@@ -483,15 +485,15 @@ export component App inherits Window {
                 }
                 IconButton { icon: @image-url("icons/previous.svg"); label: "Previous"; y: 3px; clicked => { root.previous(); } }
                 Rectangle {
-                    width: 40px;
-                    height: 40px;
-                    border-radius: 20px;
+                    width: 34px;
+                    height: 34px;
+                    border-radius: 17px;
                     background: play-area.has-hover ? Theme.green-pressed : Theme.green;
                     opacity: root.buffering ? 0.55 : 1;
                     accessible-role: button;
                     accessible-label: root.playing ? "Pause" : "Play";
-                    Icon { source: root.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg"); colorize: Theme.on-green; width: 22px; height: 22px; }
-                    play-area := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-play(); } }
+                    Icon { source: root.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg"); colorize: Theme.on-green; width: 20px; height: 20px; }
+                    play-area := TouchArea { clicked => { root.toggle-play(); } }
                 }
                 IconButton { icon: @image-url("icons/next.svg"); label: "Next"; y: 3px; clicked => { root.next(); } }
                 IconButton { icon: @image-url("icons/lyrics.svg"); label: "Lyrics"; y: 3px; on: root.expanded && root.panel == 1; clicked => { root.open-panel(1); } }
@@ -531,8 +533,8 @@ export component App inherits Window {
         x: (root.width - self.width) / 2;
         y: root.height - root.bar-height - 60px;
         width: min(root.width - 40px, toast-text.preferred-width + 36px);
-        height: 40px;
-        border-radius: 20px;
+        height: 36px;
+        border-radius: 6px;
         background: Theme.ink;
         toast-text := Txt { x: 18px; width: parent.width - 36px; text: root.toast; color: Theme.bg; horizontal-alignment: center; }
     }
@@ -540,19 +542,19 @@ export component App inherits Window {
     if root.menu.length > 0: TouchArea {
         pointer-event(event) => { if event.kind == PointerEventKind.down { root.menu-pick(-1); } }
         Rectangle {
-            width: 230px;
-            height: root.menu.length * 38px + 12px;
+            width: 224px;
+            height: root.menu.length * 32px + 8px;
             x: max(8px, min(root.menu-x, root.width - self.width - 8px));
             y: max(8px, min(root.menu-y, root.height - self.height - 8px));
             background: Theme.surface;
-            border-radius: 12px;
+            border-radius: 8px;
             border-width: 1px;
             border-color: Theme.border-strong;
             VerticalLayout {
-                padding: 6px;
+                padding: 4px;
                 for item[i] in root.menu: Rectangle {
-                    height: 38px;
-                    border-radius: 8px;
+                    height: 32px;
+                    border-radius: 4px;
                     background: choose.has-hover ? Theme.surface-alt : transparent;
                     HorizontalLayout {
                         padding-left: 12px;
@@ -570,12 +572,12 @@ export component App inherits Window {
         background: Theme.overlay;
         TouchArea { }
         Rectangle {
-            width: 440px;
+            width: 420px;
             height: box.preferred-height;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             background: Theme.bg;
-            border-radius: 16px;
+            border-radius: 8px;
             border-width: 1px;
             border-color: Theme.border-strong;
             box := VerticalLayout {
@@ -590,12 +592,12 @@ export component App inherits Window {
                     accepted => { root.dialog-button(root.dialog-buttons.length - 1); }
                 }
                 if root.dialog-rows.length > 0: ScrollView {
-                    height: min(320px, root.dialog-rows.length * 52px);
+                    height: min(320px, root.dialog-rows.length * 48px);
                     content-width: self.visible-width;
                     VerticalLayout {
                         for row[i] in root.dialog-rows: Rectangle {
-                            height: 52px;
-                            border-radius: 10px;
+                            height: 48px;
+                            border-radius: 6px;
                             background: row.selected ? Theme.green-soft : choose-row.has-hover ? Theme.surface-alt : transparent;
                             HorizontalLayout {
                                 padding-left: 8px;
@@ -610,7 +612,7 @@ export component App inherits Window {
                                 }
                                 if row.selected: Icon { source: @image-url("icons/check.svg"); colorize: Theme.green-text; y: (parent.height - self.height) / 2; }
                             }
-                            choose-row := TouchArea { mouse-cursor: pointer; clicked => { root.dialog-row(i); } }
+                            choose-row := TouchArea { clicked => { root.dialog-row(i); } }
                         }
                     }
                 }

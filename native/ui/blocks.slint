@@ -6,8 +6,8 @@ component SongRow inherits Rectangle {
     in property <Block> data;
     callback act(string, int, length, length);
     property <Cell> cell: data.cell;
-    height: 58px;
-    border-radius: 10px;
+    height: 48px;
+    border-radius: 6px;
     background: cell.selected || cell.current ? Theme.green-soft : area.has-hover ? Theme.surface-alt : transparent;
     border-width: cell.selected ? 1px : 0;
     border-color: Theme.green;
@@ -21,7 +21,6 @@ component SongRow inherits Rectangle {
                 }
             }
         }
-        mouse-cursor: pointer;
     }
     HorizontalLayout {
         padding-left: 8px;
@@ -34,7 +33,7 @@ component SongRow inherits Rectangle {
                 mouse-cursor: move;
                 pointer-event(event) => {
                     if event.kind == PointerEventKind.up {
-                        root.act("drop", round((self.mouse-y - self.pressed-y) / 58px), 0, 0);
+                        root.act("drop", round((self.mouse-y - self.pressed-y) / 48px), 0, 0);
                     }
                 }
             }
@@ -42,19 +41,19 @@ component SongRow inherits Rectangle {
         if cell.number != "": Txt { text: cell.number; width: 28px; color: Theme.muted; horizontal-alignment: center; }
         if cell.number == "": VerticalLayout {
             alignment: center;
-            Cover { width: 46px; height: 46px; art: cell.art; size: 96; }
+            Cover { width: 36px; height: 36px; art: cell.art; size: 96; }
         }
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
-            Txt { text: cell.title; font-family: Theme.display; font-weight: 600; color: cell.current ? Theme.green-text : Theme.ink; }
-            if cell.subtitle != "": Txt { text: cell.subtitle; color: Theme.muted; }
+            Txt { text: cell.title; font-weight: 600; color: cell.current ? Theme.green-text : Theme.ink; }
+            if cell.subtitle != "": Txt { text: cell.subtitle; color: Theme.muted; font-size: 12px; }
         }
         if cell.mark == 1: Icon { source: @image-url("icons/check_circle.svg"); colorize: Theme.green-text; width: 16px; y: (parent.height - self.height) / 2; }
         if cell.mark == 2: IconButton { icon: @image-url("icons/retry.svg"); label: "Retry download"; y: (parent.height - self.height) / 2; clicked => { root.act("retry", 0, 0, 0); } }
         if cell.mark == 3: Txt { text: cell.percent; color: Theme.muted; font-size: 12px; }
         Txt { text: cell.note; color: Theme.muted; width: 52px; horizontal-alignment: right; }
-        menu := IconButton { icon: @image-url("icons/more.svg"); label: "More"; y: (parent.height - self.height) / 2; clicked(x, y) => { root.act("menu", 0, x, y); } }
+        menu := IconButton { icon: @image-url("icons/more.svg"); label: "More"; opacity: area.has-hover || cell.selected ? 1 : 0; y: (parent.height - self.height) / 2; clicked(x, y) => { root.act("menu", 0, x, y); } }
     }
 }
 
@@ -64,7 +63,6 @@ component Card inherits Rectangle {
     width: 168px;
     height: 224px;
     area := TouchArea {
-        mouse-cursor: pointer;
         pointer-event(event) => {
             if event.kind == PointerEventKind.up && self.has-hover {
                 if event.button == PointerEventButton.right {
@@ -95,20 +93,18 @@ component Card inherits Rectangle {
         Txt { text: cell.percent; color: Theme.on-green; horizontal-alignment: center; font-size: 12px; }
     }
     if cell.playable && (area.has-hover || fab.has-hover): Rectangle {
-        x: 120px; y: 120px; width: 40px; height: 40px; border-radius: 20px; background: Theme.green;
+        x: 124px; y: 124px; width: 36px; height: 36px; border-radius: 18px; background: Theme.green;
         Icon { source: @image-url("icons/play.svg"); colorize: Theme.on-green; }
     }
     // Over the play button, whether or not it shows yet.
     fab := TouchArea {
-        x: 120px; y: 120px; width: 40px; height: 40px;
+        x: 124px; y: 124px; width: 36px; height: 36px;
         enabled: cell.playable;
-        mouse-cursor: pointer;
         clicked => { root.act("card-play", 0, 0); }
     }
     Txt {
         x: 0; y: 176px; width: 168px; height: 22px;
         text: cell.title;
-        font-family: Theme.display;
         font-weight: 600;
         horizontal-alignment: cell.round ? center : left;
     }
@@ -127,8 +123,8 @@ component BlockView inherits Rectangle {
     // Cards that fit side by side; a longer row is paged with the arrows.
     property <int> fit: max(1, floor((self.width + 14px) / 182px));
 
-    height: kind == 0 ? 56px : kind == 1 ? 58px : kind == 2 ? 236px : kind == 3 ? 224px : kind == 4 || kind == 5 ? 48px
-        : kind == 6 ? 62px : kind == 7 ? 32px : kind == 8 ? 220px : kind == 9 ? 92px : kind == 10 ? 130px : 60px;
+    height: kind == 0 ? 52px : kind == 1 ? 48px : kind == 2 ? 236px : kind == 3 ? 224px : kind == 4 || kind == 5 ? 48px
+        : kind == 6 ? 54px : kind == 7 ? 32px : kind == 8 ? 220px : kind == 9 ? 92px : kind == 10 ? 130px : 60px;
 
     if kind == 0: HorizontalLayout {
         padding-top: 12px;
@@ -164,7 +160,7 @@ component BlockView inherits Rectangle {
             alignment: end;
             spacing: 6px;
             horizontal-stretch: 1;
-            Heading { text: data.title; font-size: 28px; font-weight: 800; }
+            Heading { text: data.title; font-size: 28px; font-weight: 700; }
             Txt { text: data.subtitle; color: Theme.muted; }
             Txt { text: data.cell.note; color: Theme.muted; }
             HorizontalLayout {
@@ -189,8 +185,8 @@ component BlockView inherits Rectangle {
             VerticalLayout {
                 alignment: center;
                 horizontal-stretch: 1;
-                Txt { text: data.title; font-family: Theme.display; font-weight: 600; }
-                if data.subtitle != "": Txt { text: data.subtitle; color: Theme.muted; }
+                Txt { text: data.title; font-weight: 600; }
+                if data.subtitle != "": Txt { text: data.subtitle; color: Theme.muted; font-size: 12px; }
             }
             for b[i] in data.buttons: VerticalLayout {
                 alignment: center;
@@ -199,21 +195,23 @@ component BlockView inherits Rectangle {
             if data.switch: VerticalLayout {
                 alignment: center;
                 Rectangle {
-                    width: 42px;
-                    height: 24px;
-                    border-radius: 12px;
-                    background: data.checked ? Theme.green : Theme.border-strong;
+                    width: 40px;
+                    height: 20px;
+                    border-radius: 10px;
+                    border-width: data.checked ? 0px : 1px;
+                    border-color: Theme.muted;
+                    background: data.checked ? Theme.green : transparent;
                     accessible-role: switch;
                     accessible-label: data.title;
                     accessible-checked: data.checked;
                     Rectangle {
-                        x: data.checked ? 21px : 3px;
-                        width: 18px;
-                        height: 18px;
-                        border-radius: 9px;
-                        background: white;
+                        x: data.checked ? 23px : 4px;
+                        width: data.checked ? 14px : 12px;
+                        height: self.width;
+                        border-radius: self.width / 2;
+                        background: data.checked ? Theme.on-green : Theme.muted;
                     }
-                    TouchArea { mouse-cursor: pointer; clicked => { root.act("toggle", 0, 0, 0); } }
+                    TouchArea { clicked => { root.act("toggle", 0, 0, 0); } }
                 }
             }
         }
@@ -236,7 +234,7 @@ component BlockView inherits Rectangle {
         padding-bottom: 6px;
         for cell in data.cards: Rectangle {
             background: Theme.surface;
-            border-radius: 16px;
+            border-radius: 8px;
             border-width: 1px;
             border-color: Theme.border;
             VerticalLayout {
@@ -270,7 +268,7 @@ component BlockView inherits Rectangle {
     if kind == 11: VerticalLayout {
         padding-top: 5px;
         padding-bottom: 5px;
-        Rectangle { background: Theme.surface-alt; border-radius: 10px; }
+        Rectangle { background: Theme.surface-alt; border-radius: 6px; }
     }
 }
 

@@ -4,22 +4,23 @@ import "../assets/roboto.ttf";
 
 export global Theme {
     in property <bool> dark: true;
-    out property <color> bg: dark ? #0e1c23 : #ffffff;
-    out property <color> surface: dark ? #13252e : #f6fbf8;
-    out property <color> surface-alt: dark ? #1a2f39 : #eaf8f0;
+    out property <color> bg: dark ? #14191c : #ffffff;
+    out property <color> sidebar: dark ? #0f1315 : #f1f4f2;
+    out property <color> surface: dark ? #1b2226 : #f6f8f7;
+    out property <color> surface-alt: dark ? #252e33 : #e8edea;
     out property <color> green: #3ddc84;
     out property <color> green-pressed: dark ? #34c97a : #32cc77;
     out property <color> green-text: dark ? #3ddc84 : #0e7c44;
-    out property <color> green-soft: dark ? #3ddc841f : #eaf8f0;
-    out property <color> ink: dark ? #e9f0f2 : #073042;
-    out property <color> muted: dark ? #a6b8c0 : #4b6572;
+    out property <color> green-soft: dark ? #3ddc8420 : #e2f5ea;
+    out property <color> ink: dark ? #e9eef0 : #14232b;
+    out property <color> muted: dark ? #98a7ae : #566871;
     out property <color> on-green: #073042;
-    out property <color> border: dark ? #2a414c : #dde9e2;
-    out property <color> border-strong: dark ? #5f7d8a : #a7bfb2;
+    out property <color> border: dark ? #2a343a : #dce2df;
+    out property <color> border-strong: dark ? #44525a : #b4bfba;
     out property <color> red: dark ? #f87171 : #dc2626;
     out property <color> overlay: dark ? #0000008c : #07304273;
-    out property <string> display: "Plus Jakarta Sans";
-    out property <string> body: "Roboto";
+    out property <string> display: "Segoe UI";
+    out property <string> body: "Segoe UI";
 }
 
 /// Covers are asked for by address; `version` changes when more have arrived.
@@ -71,15 +72,15 @@ export struct Lyric { text: string, current: bool }
 export component Txt inherits Text {
     color: Theme.ink;
     font-family: Theme.body;
-    font-size: 14px;
+    font-size: 13px;
     overflow: elide;
     vertical-alignment: center;
 }
 
 export component Heading inherits Txt {
     font-family: Theme.display;
-    font-weight: 700;
-    font-size: 19px;
+    font-weight: 600;
+    font-size: 18px;
 }
 
 export component Icon inherits Image {
@@ -94,7 +95,7 @@ export component Cover inherits Rectangle {
     in property <int> size: 96;
     in property <bool> round;
     background: Theme.surface-alt;
-    border-radius: round ? self.width / 2 : min(12px, self.width / 6);
+    border-radius: round ? self.width / 2 : min(6px, self.width / 8);
     clip: true;
     Icon {
         source: @image-url("icons/music.svg");
@@ -113,14 +114,14 @@ export component Cover inherits Rectangle {
 export component IconButton inherits Rectangle {
     in property <image> icon;
     in property <bool> on;
-    in property <length> size: 34px;
-    in property <length> glyph: 20px;
+    in property <length> size: 30px;
+    in property <length> glyph: 18px;
     in property <angle> turn;
     in property <string> label;
     callback clicked(length, length);
     width: size;
     height: size;
-    border-radius: size / 2;
+    border-radius: 4px;
     background: area.has-hover ? Theme.surface-alt : on ? Theme.green-soft : transparent;
     accessible-role: button;
     accessible-label: label;
@@ -131,7 +132,6 @@ export component IconButton inherits Rectangle {
         colorize: root.on ? Theme.green-text : area.has-hover ? Theme.ink : Theme.muted;
     }
     area := TouchArea {
-        mouse-cursor: pointer;
         clicked => { root.clicked(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
     }
 }
@@ -139,35 +139,33 @@ export component IconButton inherits Rectangle {
 export component Pill inherits Rectangle {
     in property <Btn> data;
     callback clicked();
-    height: 36px;
+    height: 30px;
     width: row.preferred-width;
-    border-radius: 18px;
+    border-radius: 4px;
     border-width: 1px;
     border-color: data.primary || data.on ? Theme.green : data.danger ? Theme.red : Theme.border-strong;
-    background: data.primary || data.on ? (area.has-hover ? Theme.green-pressed : Theme.green) : area.has-hover ? Theme.surface-alt : transparent;
+    background: data.primary || data.on ? (area.has-hover ? Theme.green-pressed : Theme.green) : area.has-hover ? Theme.surface-alt : Theme.surface;
     accessible-role: button;
     accessible-label: data.text;
     property <color> content: data.primary || data.on ? Theme.on-green : data.danger ? Theme.red : Theme.ink;
     row := HorizontalLayout {
-        padding-left: 16px;
-        padding-right: 16px;
+        padding-left: 12px;
+        padding-right: 12px;
         spacing: 6px;
         alignment: center;
         if data.icon.width > 0: Icon {
             source: data.icon;
-            width: 17px;
+            width: 16px;
             colorize: root.content;
             y: (parent.height - self.height) / 2;
         }
         if data.text != "": Txt {
             text: data.text;
             color: root.content;
-            font-family: Theme.display;
             font-weight: 600;
         }
     }
     area := TouchArea {
-        mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
 }
@@ -203,7 +201,6 @@ export component Slider inherits Rectangle {
         y: (root.height - self.height) / 2;
     }
     area := TouchArea {
-        mouse-cursor: pointer;
         function at() -> float { return max(0, min(1, self.mouse-x / self.width)) * root.maximum; }
         pointer-event(event) => {
             if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {

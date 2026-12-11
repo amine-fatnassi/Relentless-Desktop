@@ -276,11 +276,11 @@ export component App inherits Window {
     // Layout (docs/design-kit.md, section 5)
     property <bool> narrow: self.width < 1000px;
     property <bool> queue-open: true;
-    property <bool> show-queue: has-song && self.width >= 1200px && queue-open && !expanded;
+    property <bool> show-queue: has-song && self.width >= 1280px && queue-open && !expanded;
     property <length> top-height: 56px;
     property <length> bar-height: has-song ? 74px : 0px;
     property <length> side-width: narrow ? 72px : 232px;
-    property <length> queue-width: show-queue ? 284px : 0px;
+    property <length> queue-width: show-queue ? 368px : 0px;
     property <bool> top-search-shown: tab <= 1 && !expanded;
     property <float> premute: 0.7;
     property <length> full-left: max(360px, min((root.width - root.side-width) * 0.42, 560px));
@@ -544,9 +544,9 @@ export component App inherits Window {
 
     // ------------------------------------------------------------ player panel (right)
     if root.show-queue: Rectangle {
-        x: root.width - 276px;
+        x: root.width - 360px;
         y: root.top-height;
-        width: 268px;
+        width: 352px;
         height: root.height - root.top-height - root.bar-height - 8px;
         border-radius: 22px;
         background: Theme.panel-bg;
@@ -558,7 +558,7 @@ export component App inherits Window {
             spacing: 4px;
             HorizontalLayout {
                 alignment: center;
-                Cover { width: 140px; height: 140px; art: root.song-art; size: 280; radius: 14px; }
+                Cover { width: 208px; height: 208px; art: root.song-art; size: 416; radius: 16px; }
             }
             Rectangle { height: 8px; }
             Heading { text: root.song-title; font-size: 18px; }
@@ -639,12 +639,17 @@ export component App inherits Window {
                         Rectangle {
                             x: 12px;
                             y: 12px;
-                            height: 30px;
-                            width: now.preferred-width + 44px;
-                            border-radius: 15px;
-                            background: Theme.bg.with-alpha(0.7);
-                            Icon { x: 12px; y: 6px; width: 18px; height: 18px; source: @image-url("icons/equalizer.svg"); colorize: Theme.green-text; }
-                            now := Txt { x: 34px; text: "Now Playing"; color: Theme.green-text; font-size: 13px; font-weight: 600; }
+                            height: 32px;
+                            width: now.preferred-width + 54px;
+                            border-radius: 16px;
+                            background: Theme.bg.with-alpha(0.88);
+                            HorizontalLayout {
+                                padding-left: 14px;
+                                padding-right: 16px;
+                                spacing: 8px;
+                                VerticalLayout { alignment: center; Icon { source: @image-url("icons/equalizer.svg"); colorize: Theme.green-text; width: 16px; height: 16px; } }
+                                VerticalLayout { alignment: center; now := Txt { text: "Now Playing"; color: Theme.green-text; font-size: 13px; font-weight: 600; overflow: clip; } }
+                            }
                         }
                         IconButton {
                             x: parent.width - self.width - 12px;
@@ -858,7 +863,7 @@ export component App inherits Window {
                     icon: @image-url("icons/playlist.svg");
                     label: "Queue";
                     on: root.show-queue || (root.expanded && root.panel == 0);
-                    clicked => { if root.width >= 1200px && !root.expanded { root.queue-open = !root.queue-open; } else { root.open-panel(0); } }
+                    clicked => { if root.width >= 1280px && !root.expanded { root.queue-open = !root.queue-open; } else { root.open-panel(0); } }
                 }
             }
             VerticalLayout {

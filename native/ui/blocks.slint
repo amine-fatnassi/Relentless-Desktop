@@ -93,16 +93,24 @@ component Card inherits Rectangle {
         border-color: Theme.green;
     }
     if create: Rectangle {
-        x: 0; y: 0; width: 168px; height: 168px;
+        x: 0; y: 0; width: 168px; height: 218px;
         border-radius: 14px;
-        background: area.has-hover ? Theme.surface-alt : Theme.surface;
+        background: area.has-hover ? Theme.green-soft : Theme.surface;
         border-width: 1px;
-        border-color: Theme.border;
+        border-color: area.has-hover ? Theme.green : Theme.border-strong;
         VerticalLayout {
             alignment: center;
-            spacing: 6px;
-            Icon { source: @image-url("icons/add.svg"); colorize: Theme.green-text; width: 44px; height: 44px; }
-            Txt { text: cell.title; font-weight: 700; horizontal-alignment: center; }
+            spacing: 4px;
+            HorizontalLayout {
+                alignment: center;
+                padding-bottom: 10px;
+                Rectangle {
+                    width: 64px; height: 64px; border-radius: 32px;
+                    background: Theme.green-soft;
+                    Icon { source: @image-url("icons/add.svg"); colorize: Theme.green-text; width: 34px; height: 34px; }
+                }
+            }
+            Txt { text: cell.title; font-weight: 700; font-size: 15px; horizontal-alignment: center; }
             Txt { text: cell.subtitle; color: Theme.muted; font-size: 13px; horizontal-alignment: center; }
         }
     }
@@ -159,22 +167,27 @@ component Hero inherits Rectangle {
     VerticalLayout {
         x: 32px;
         y: 0px;
-        width: parent.width * 0.62;
+        width: parent.width * 0.7;
         height: parent.height - 28px;
         alignment: center;
         spacing: 6px;
         HorizontalLayout {
             alignment: start;
             Rectangle {
-                height: 30px;
-                width: tag.preferred-width + 48px;
-                border-radius: 15px;
+                height: 32px;
+                width: tag.preferred-width + 54px;
+                border-radius: 16px;
                 background: Theme.green-soft;
-                Icon { x: 12px; y: 6px; width: 18px; height: 18px; source: @image-url("icons/equalizer.svg"); colorize: Theme.green-text; }
-                tag := Txt { x: 36px; text: data.cell.note; color: Theme.green-text; font-size: 13px; font-weight: 600; width: parent.width - 48px; }
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 16px;
+                    spacing: 8px;
+                    VerticalLayout { alignment: center; Icon { source: @image-url("icons/equalizer.svg"); colorize: Theme.green-text; width: 16px; height: 16px; } }
+                    VerticalLayout { alignment: center; tag := Txt { text: data.cell.note; color: Theme.green-text; font-size: 13px; font-weight: 600; overflow: clip; } }
+                }
             }
         }
-        Txt { text: data.title; font-size: 46px; font-weight: 800; height: 62px; }
+        Txt { text: data.title; font-size: 42px; font-weight: 800; height: 58px; }
         Txt { text: data.subtitle; color: Theme.muted; font-size: 17px; height: 26px; }
         HorizontalLayout {
             alignment: start;
@@ -238,7 +251,7 @@ component BlockView inherits Rectangle {
             x: (i - data.offset) * 182px;
             y: 4px;
             cell: cell;
-            visible: i >= data.offset && i < data.offset + root.fit + 1;
+            visible: i >= data.offset && i < data.offset + root.fit;
             act(what, x, y) => { root.act(what, i, x, y); }
         }
     }

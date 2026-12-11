@@ -1,7 +1,14 @@
-# Relentless for Windows
+﻿# Relentless for Windows
 
 A native YouTube Music player for Windows, the desktop sibling of the Android app
 [Relentless](https://github.com/amine-fatnassi/Relentless). No browser engine in the player: the interface is drawn
+
+<p align="center">
+  <img src="docs/screenshots/home.png" width="49%" alt="Home">
+  <img src="docs/screenshots/search.png" width="49%" alt="Search">
+  <img src="docs/screenshots/playing.png" width="49%" alt="Playing">
+  <img src="docs/screenshots/now-playing.png" width="49%" alt="Now playing with synced lyrics">
+</p>
 by [Slint](https://slint.dev) and sound is decoded and played by Rust.
 
 ### Resource use

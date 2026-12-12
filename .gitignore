@@ -3,3 +3,4 @@ native/target/
 *.jks
 *.keystore
 .env
+native/graphify-out/

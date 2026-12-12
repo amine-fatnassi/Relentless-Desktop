@@ -27,6 +27,20 @@ type PlayFn = Rc<dyn Fn(&mut State, usize)>;
 struct Out {
     rows: Vec<Row>,
     fit: usize,
+    song_view: String,
+    card_view: String,
+    selecting: bool,
+    /// Whole playlists can be picked here.
+    playlists: bool,
+    /// What the page lists, so it can offer the matching view buttons.
+    has_songs: bool,
+    has_grid: bool,
+}
+
+impl Out {
+    fn new(fit: usize) -> Out {
+        Out { rows: vec![], fit, song_view: "list".into(), card_view: "grid".into(), selecting: false, playlists: false, has_songs: false, has_grid: false }
+    }
 }
 
 struct List {
@@ -115,25 +129,34 @@ impl Out {
     fn songs(&mut self, s: &State, songs: Rc<Vec<Song>>, list: List, limit: usize) {
         let current = s.player.song().map(|x| x.id.as_str());
         let picked = &s.page().d.picked;
+        let grid = self.song_view == "grid";
+        let dense = self.song_view == "compact";
+        let total = songs.len() as i32;
+        let mut tiles = vec![];
         for (index, song) in songs.iter().take(limit).enumerate() {
+            self.has_songs = true;
             let mut cell = song_cell(s, song);
             cell.current = current == Some(song.id.as_str());
             cell.selected = picked.contains(&song.id);
-            if list.numbered {
+            cell.selecting = self.selecting;
+            if list.numbered && !grid {
                 cell.number = (index + 1).to_string().into();
             }
             let act = SongRef { songs: songs.clone(), index, play: list.play.clone(), owned: list.owned.clone(), queued: None };
-            self.push(Block { kind: 1, cell, draggable: list.owned.is_some(), ..Default::default() }, Act::Song(act));
+            if grid {
+                cell.playable = true;
+                tiles.push((cell, CardRef::Song(act)));
+                continue;
+            }
+            let draggable = list.owned.is_some() && !self.selecting;
+            self.push(Block { kind: 1, cell, draggable, dense, offset: index as i32, span: total, ..Default::default() }, Act::Song(act));
         }
+        self.cards_in_rows(tiles);
     }
 
-    /// The banner at the top of Home. More than one pick adds arrows and dots.
-    fn hero(&mut self, s: &State, picks: Vec<Item>) {
-        if picks.is_empty() {
-            return;
-        }
-        let at = s.page().d.offsets.get("hero").copied().unwrap_or(0).clamp(0, picks.len() as i32 - 1);
-        let item = &picks[at as usize];
+    /// The banner at the top of Home: the first pick, and the rest as small tiles beside it.
+    fn hero(&mut self, s: &State, picks: &[Item]) {
+        let Some(item) = picks.first() else { return };
         let current = s.player.song().map(|x| x.id.as_str());
         let tag = match (&item.song, current) {
             (Some(song), Some(id)) if song.id == id => "Now Playing",
@@ -148,21 +171,17 @@ impl Out {
             (true, false) => actions::primary("Play", "play"),
             _ => actions::primary("Play Now", "play"),
         };
-        let mut buttons = vec![first, btn("", "more_h")];
-        if picks.len() > 1 {
-            buttons.extend([btn("", ""), btn("", "")]);
-        }
+        let others: Vec<Cell> = picks.iter().skip(1).map(|i| item_cell(s, i)).collect();
         let block = Block {
             kind: 12,
             title: item.title.as_str().into(),
             subtitle: item.subtitle.as_str().into(),
             cell,
-            buttons: model(buttons),
-            values: model(if picks.len() > 1 { vec![0.0; picks.len()] } else { vec![] }),
-            offset: at,
+            buttons: model(vec![first, btn("", "more_h")]),
+            cards: model(others),
             ..Default::default()
         };
-        self.push(block, Act::Hero(picks));
+        self.push(block, Act::Hero(picks.to_vec()));
     }
 
     fn row_of_cards(&mut self, cards: Vec<(Cell, CardRef)>, offset: i32) {
@@ -170,7 +189,23 @@ impl Out {
         self.push(Block { kind: 2, cards: model(cells), offset, ..Default::default() }, Act::Cards(refs));
     }
 
+    /// Playlists, albums and artists: a grid, or one to a line.
     fn grid(&mut self, mut cards: Vec<(Cell, CardRef)>) {
+        self.has_grid |= !cards.is_empty();
+        // A tick box only where a click would tick it.
+        for (cell, card) in &mut cards {
+            cell.selecting = self.selecting && self.playlists && matches!(card, CardRef::Item(_) | CardRef::NewPlaylist);
+        }
+        if self.card_view != "list" {
+            return self.cards_in_rows(cards);
+        }
+        for (mut cell, card) in cards {
+            cell.note = Default::default();
+            self.push(Block { kind: 1, cell, ..Default::default() }, Act::Cards(vec![card]));
+        }
+    }
+
+    fn cards_in_rows(&mut self, mut cards: Vec<(Cell, CardRef)>) {
         while !cards.is_empty() {
             let rest = cards.split_off(cards.len().min(self.fit));
             self.row_of_cards(cards, 0);
@@ -310,7 +345,12 @@ fn saved_cards(s: &State, mut list: Vec<SavedCollection>) -> Vec<(Cell, CardRef)
 
 pub fn build(s: &State) -> View {
     let mut view = View { heading: String::new(), subheading: String::new(), head: vec![], search_hint: String::new(), rows: vec![] };
-    let mut out = Out { rows: vec![], fit: fit(s, false) };
+    let mut out = Out::new(fit(s, false));
+    let settings_now = s.core.store.settings();
+    out.song_view = settings_now.song_view;
+    out.card_view = settings_now.card_view;
+    out.selecting = s.page().d.selecting;
+    out.playlists = actions::picking_playlists(s);
     let account = s.core.store.account();
     let route = s.page().route.clone();
     match &route {
@@ -334,17 +374,39 @@ pub fn build(s: &State) -> View {
         Route::Stats => stats(s, &mut view, &mut out),
         Route::Settings => settings(s, &mut view, &mut out, &account),
     }
-    // Picked songs get their actions at the top, where they stay in view.
+    // Choosing several: the actions take the top, where they stay in view.
     let d = &s.page().d;
-    if !d.picked.is_empty() {
+    if d.selecting {
         view.subheading = format!("{} selected", d.picked.len());
         view.head = actions::selection(s);
         if view.heading.is_empty() {
             view.heading = " ".into();
         }
+    } else if out.has_songs || (out.has_grid && out.playlists) {
+        view.head.push((btn("Select", "check_circle"), run(|s| s.start_selection())));
+    }
+    if out.has_songs {
+        view.head.extend(views(&out.song_view, &[("list", "list"), ("compact", "compact"), ("grid", "grid")], |p, v| p.song_view = v));
+    } else if out.has_grid {
+        view.head.extend(views(&out.card_view, &[("grid", "grid"), ("list", "list")], |p, v| p.card_view = v));
     }
     view.rows = out.rows;
     view
+}
+
+/// The buttons that switch how things are listed.
+fn views(current: &str, options: &[(&'static str, &str)], set: fn(&mut crate::store::Settings, String)) -> Vec<(Btn, Run)> {
+    options
+        .iter()
+        .map(|&(value, icon)| {
+            let button = Btn { on: current == value, ..btn("", icon) };
+            let choose = run(move |s| {
+                s.core.store.update(|d| set(&mut d.settings, value.into()));
+                s.render();
+            });
+            (button, choose)
+        })
+        .collect()
 }
 
 fn refresh() -> (Btn, Run) {
@@ -366,17 +428,18 @@ fn home(s: &State, view: &mut View, out: &mut Out) {
     view.head.push(refresh());
 
     let recent: Vec<Item> = s.core.recent(20).into_iter().map(Item::of_song).collect();
-    let mut picks: Vec<Item> = recent.iter().take(4).cloned().collect();
+    let mut picks: Vec<Item> = recent.iter().take(5).cloned().collect();
     if let Some(song) = s.player.song() {
         picks.retain(|i| i.id != song.id);
         picks.insert(0, Item::of_song(song.clone()));
-        picks.truncate(4);
+        picks.truncate(5);
     }
     if picks.is_empty() {
-        picks = d.shelves.iter().flat_map(|shelf| shelf.items.iter()).filter(|i| i.kind != "artist").take(4).cloned().collect();
+        picks = d.shelves.iter().flat_map(|shelf| shelf.items.iter()).filter(|i| i.kind != "artist").take(5).cloned().collect();
     }
-    out.hero(s, picks);
-    out.shelf(s, &Shelf { title: "Recently played".into(), items: recent, rows: false, more: None });
+    out.hero(s, &picks);
+    let older: Vec<Item> = recent.into_iter().filter(|r| !picks.iter().any(|p| p.id == r.id)).collect();
+    out.shelf(s, &Shelf { title: "Recently played".into(), items: older, rows: false, more: None });
     if !d.items.is_empty() {
         let played = s.core.store.data().played.clone();
         let mut items = d.items.clone();
@@ -507,17 +570,6 @@ fn library(s: &State, view: &mut View, out: &mut Out) {
     view.subheading = account.name.clone();
     view.search_hint = "Search your library".into();
     view.head.push((btn("New playlist", "add"), run(|s| actions::new_playlist(s, vec![]))));
-    if s.library_tab == "playlists" {
-        view.head.push((
-            btn(if d.selecting { "Done" } else { "Select several" }, ""),
-            run(|s| {
-                let d = s.data();
-                d.selecting = !d.selecting;
-                d.picked.clear();
-                s.render();
-            }),
-        ));
-    }
     view.head.push(refresh());
     let tabs = [("playlists", "Playlists"), ("albums", "Albums"), ("artists", "Artists"), ("liked", "Liked songs"), ("history", "History")]
         .map(|(a, b)| (a, b.to_string()));
@@ -903,7 +955,7 @@ fn settings(s: &State, view: &mut View, out: &mut Out, account: &crate::store::A
 
 /// "Up next" and "Related" in the full player.
 pub fn panel(s: &State) -> Vec<Row> {
-    let mut out = Out { rows: vec![], fit: fit(s, true) };
+    let mut out = Out::new(fit(s, true));
     if s.panel == 0 {
         let queue = Rc::new(s.player.queue.clone());
         let from = if s.show_earlier { 0 } else { s.player.index.saturating_sub(1) };
@@ -935,7 +987,7 @@ pub fn panel(s: &State) -> Vec<Row> {
 
 /// The queue beside the player: the song playing and the ones after it.
 pub fn side(s: &State) -> Vec<Row> {
-    let mut out = Out { rows: vec![], fit: 1 };
+    let mut out = Out::new(1);
     let queue = Rc::new(s.player.queue.clone());
     let play: PlayFn = Rc::new(player::skip_to);
     for (index, song) in queue.iter().enumerate().skip(s.player.index).take(40) {

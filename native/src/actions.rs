@@ -1,5 +1,5 @@
 //! Menus, dialogs, playlists and the account.
-use crate::app::{model, run, CardRef, Route, Run, SongRef, State};
+use crate::app::{model, run, Act, CardRef, Route, Run, SongRef, State};
 use crate::models::{Channel, CollectionPage, Item, Song};
 use crate::player::{self, Host};
 use crate::store::{now_ms, Account};
@@ -22,7 +22,7 @@ fn icon(name: &str) -> Image {
         c.borrow_mut()
             .entry(name.to_string())
             .or_insert_with(|| {
-                icons!(name; "add" "album" "close" "delete" "download" "history" "list" "more_h" "pause" "grid" "person" "play" "playlist" "queue_add" "queue_next" "radio" "retry" "search" "shuffle" "swap" "update")
+                icons!(name; "add" "album" "check_circle" "close" "compact" "delete" "download" "history" "list" "more_h" "pause" "grid" "person" "play" "playlist" "queue_add" "queue_next" "radio" "retry" "search" "shuffle" "swap" "update")
                     .and_then(|svg| Image::load_from_svg_data(svg).ok())
                     .unwrap_or_default()
             })
@@ -79,6 +79,10 @@ pub fn song_menu(s: &mut State, song: &Song, from: Option<&SongRef>, x: f32, y: 
             None => items.push(item("Download", "download", move |s| download(s, vec![a.clone()]))),
         }
     }
+    if let Some(r) = from.filter(|r| r.queued.is_none()) {
+        let (id, index) = (song.id.clone(), r.index);
+        items.push(item("Select", "check_circle", move |s| s.pick(&id, index)));
+    }
     if let Some(id) = song.artists.iter().find_map(|a| a.id.clone()) {
         items.push(item("Go to artist", "person", move |s| s.open(Route::Artist(id.clone()))));
     }
@@ -112,13 +116,20 @@ fn picked_songs(s: &State) -> Vec<Song> {
     let mut seen = HashSet::new();
     s.rows
         .iter()
-        .filter_map(|r| match &r.act {
-            crate::app::Act::Song(x) => x.songs.get(x.index),
-            _ => None,
+        .flat_map(|r| match &r.act {
+            Act::Song(x) => vec![x],
+            Act::Cards(cards) => cards.iter().filter_map(|c| if let CardRef::Song(x) = c { Some(x) } else { None }).collect(),
+            _ => vec![],
         })
+        .filter_map(|x| x.songs.get(x.index))
         .filter(|x| s.page().d.picked.contains(&x.id) && seen.insert(x.id.clone()))
         .cloned()
         .collect()
+}
+
+/// On Library's playlists it's whole playlists that get picked; elsewhere, songs.
+pub fn picking_playlists(s: &State) -> bool {
+    s.page().route == Route::Library && s.library_tab == "playlists" && s.online && s.core.store.account().signed_in()
 }
 
 fn done_picking(s: &mut State) {
@@ -130,7 +141,12 @@ fn done_picking(s: &mut State) {
 
 /// What can be done with several picked songs, or several picked playlists.
 pub fn selection(s: &State) -> Vec<(Btn, Run)> {
-    if s.page().d.selecting {
+    let all = item("Select all", "check_circle", |s| s.select_all());
+    let done = item("Done", "close", done_picking);
+    if s.page().d.picked.is_empty() {
+        return vec![all, done];
+    }
+    if picking_playlists(s) {
         let chosen = |s: &State| s.page().d.items.iter().filter(|i| s.page().d.picked.contains(&i.id)).cloned().collect::<Vec<Item>>();
         return vec![
             item("Play", "play", move |s| {
@@ -148,7 +164,8 @@ pub fn selection(s: &State) -> Vec<(Btn, Run)> {
                 let ids = chosen(s).into_iter().map(|i| i.id).filter(|id| id != "LM").collect();
                 delete_playlists(s, ids, false);
             }),
-            item("Done", "close", done_picking),
+            all,
+            done,
         ];
     }
     let mut buttons = vec![
@@ -189,7 +206,8 @@ pub fn selection(s: &State) -> Vec<(Btn, Run)> {
         })),
         _ => {}
     }
-    buttons.push(item("Clear", "close", done_picking));
+    buttons.push(all);
+    buttons.push(done);
     buttons
 }
 
@@ -239,6 +257,9 @@ fn play_item(s: &mut State, item: Item, shuffled: bool) {
 }
 
 pub fn card(s: &mut State, card: CardRef, what: &str, x: f32, y: f32) {
+    // Ctrl or Shift on something that can't be picked is an ordinary click.
+    let pickable = matches!(card, CardRef::Song(_)) || picking_playlists(s);
+    let what = if what == "card-ctrl" && !pickable { "card" } else { what };
     match card {
         CardRef::NewPlaylist => {
             if what == "card" {
@@ -248,8 +269,19 @@ pub fn card(s: &mut State, card: CardRef, what: &str, x: f32, y: f32) {
         CardRef::Saved(id) if what == "card" => s.open(Route::Saved(id)),
         CardRef::Group(name) if what == "card" => s.open(Route::Group(name)),
         CardRef::Artist(id) if what == "card" && !id.is_empty() => s.open(Route::Artist(id)),
+        CardRef::Song(r) => {
+            let Some(song) = r.songs.get(r.index).cloned() else { return };
+            match what {
+                "card" if s.page().d.selecting => s.pick(&song.id, r.index),
+                "card-ctrl" => s.pick(&song.id, r.index),
+                "card" | "card-play" => (r.play)(s, r.index),
+                "card-menu" => song_menu(s, &song, Some(&r), x, y),
+                _ => {}
+            }
+        }
         CardRef::Item(i) => match what {
-            "card" if s.page().d.selecting => s.pick(&i.id, 0),
+            "card" | "card-ctrl" if s.page().d.selecting && picking_playlists(s) => s.pick(&i.id, 0),
+            "card-ctrl" if picking_playlists(s) => s.pick(&i.id, 0),
             "card" => match (&i.song, i.kind) {
                 (Some(song), _) => player::play_radio(s, song.clone()),
                 _ if i.is_mix => player::play_mix(s, i),
@@ -504,12 +536,13 @@ fn save_removal(s: &mut State, playlist: String, entries: Vec<(String, String)>)
 pub fn move_in_playlist(s: &mut State, playlist: String, from: usize, delta: i32) {
     let Some(page) = s.data().collection.as_mut() else { return };
     let to = (from as i32 + delta).clamp(0, page.songs.len() as i32 - 1) as usize;
-    if to == from {
+    if from >= page.songs.len() || to == from {
         return;
     }
+    // Without its entry id YouTube can't be told, so don't show a move that won't be saved.
+    let Some(set_id) = page.set_ids.get(&page.songs[from].id).cloned() else { return };
     let song = page.songs.remove(from);
-    page.songs.insert(to, song.clone());
-    let Some(set_id) = page.set_ids.get(&song.id).cloned() else { return };
+    page.songs.insert(to, song);
     let before = page.songs.get(to + 1).and_then(|x| page.set_ids.get(&x.id)).cloned();
     s.render();
     let core = s.core.clone();

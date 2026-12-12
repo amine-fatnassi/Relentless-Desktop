@@ -7,19 +7,37 @@ component SongRow inherits Rectangle {
     /// The queue beside the player: no durations.
     in property <bool> compact;
     callback act(string, int, length, length);
+    /// Being dragged to a new place: pointer height on screen, where in the row it was taken, rows moved.
+    callback dragged(length, length, int);
+    callback drag-ended();
     property <Cell> cell: data.cell;
     property <bool> hovered: area.has-hover;
+    property <length> row-height: data.dense ? 36px : 52px;
+    property <bool> dragging;
     changed hovered => {
         if root.hovered { root.act("hover", 0, 0, 0); }
     }
-    height: 52px;
-    border-radius: 14px;
+    height: row-height;
+    border-radius: data.dense ? 10px : 14px;
     background: cell.selected || cell.current ? Theme.green-soft : area.has-hover ? Theme.surface-alt : transparent;
     border-width: cell.selected ? 1px : 0;
     border-color: Theme.green;
     area := TouchArea {
+        function rows-moved() -> int { return round((self.mouse-y - self.pressed-y) / root.row-height); }
+        moved => {
+            if self.pressed && root.data.draggable && (root.dragging || abs(self.mouse-y - self.pressed-y) > 5px) {
+                root.dragging = true;
+                root.dragged(self.absolute-position.y + self.mouse-y, self.pressed-y, self.rows-moved());
+            }
+        }
         pointer-event(event) => {
-            if event.kind == PointerEventKind.up && self.has-hover {
+            if event.kind == PointerEventKind.cancel {
+                if root.dragging { root.dragging = false; root.drag-ended(); }
+            } else if event.kind == PointerEventKind.up && root.dragging && event.button == PointerEventButton.left {
+                root.dragging = false;
+                root.drag-ended();
+                root.act("drop", self.rows-moved(), 0, 0);
+            } else if event.kind == PointerEventKind.up && self.has-hover {
                 if event.button == PointerEventButton.right {
                     root.act("menu", 0, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                 } else if event.button == PointerEventButton.left {
@@ -32,51 +50,51 @@ component SongRow inherits Rectangle {
         padding-left: 10px;
         padding-right: 8px;
         spacing: 12px;
-        if data.draggable: Rectangle {
-            width: 18px;
-            Icon { source: @image-url("icons/drag_handle.svg"); colorize: Theme.muted; width: 18px; }
-            grip := TouchArea {
-                mouse-cursor: move;
-                pointer-event(event) => {
-                    if event.kind == PointerEventKind.up {
-                        root.act("drop", round((self.mouse-y - self.pressed-y) / 52px), 0, 0);
-                    }
-                }
-            }
+        if cell.selecting: Icon {
+            source: cell.selected ? @image-url("icons/check_circle.svg") : @image-url("icons/circle.svg");
+            colorize: cell.selected ? Theme.green-text : Theme.muted;
+            width: 22px;
+            height: 22px;
+            y: (parent.height - self.height) / 2;
         }
+        if data.draggable: Icon { source: @image-url("icons/drag_handle.svg"); colorize: Theme.muted; width: 18px; height: 18px; y: (parent.height - self.height) / 2; }
         if cell.number != "": Txt { text: cell.number; width: 22px; color: cell.current ? Theme.green-text : Theme.muted; font-size: 13px; horizontal-alignment: center; }
-        VerticalLayout {
+        if !data.dense: VerticalLayout {
             alignment: center;
-            Cover { width: 40px; height: 40px; art: cell.art; size: 96; radius: 8px; }
+            Cover { width: 40px; height: 40px; art: cell.art; size: 96; radius: 8px; round: cell.round; }
         }
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
+            preferred-width: 0px;
             Txt { text: cell.title; font-weight: 600; color: cell.current ? Theme.green-text : Theme.ink; }
-            if cell.subtitle != "": Txt { text: cell.subtitle; color: Theme.muted; font-size: 12px; }
+            if !data.dense && cell.subtitle != "": Txt { text: cell.subtitle; color: Theme.muted; font-size: 12px; }
         }
+        if data.dense: Txt { text: cell.subtitle; color: Theme.muted; font-size: 12px; width: parent.width * 30%; }
         if cell.mark == 1: Icon { source: @image-url("icons/check_circle.svg"); colorize: Theme.green-text; width: 16px; y: (parent.height - self.height) / 2; }
-        if cell.mark == 2: IconButton { icon: @image-url("icons/retry.svg"); label: "Retry download"; y: (parent.height - self.height) / 2; clicked => { root.act("retry", 0, 0, 0); } }
+        if cell.mark == 2: IconButton { icon: @image-url("icons/retry.svg"); label: "Retry download"; y: (parent.height - self.height) / 2; size: min(36px, root.row-height); clicked => { root.act("retry", 0, 0, 0); } }
         if cell.mark == 3: Txt { text: cell.percent; color: Theme.muted; font-size: 12px; }
         if !root.compact: Txt { text: cell.note; color: Theme.muted; font-size: 13px; width: 48px; horizontal-alignment: right; }
         if cell.current: Icon { source: @image-url("icons/equalizer.svg"); colorize: Theme.green-text; width: 18px; y: (parent.height - self.height) / 2; }
-        if !root.compact: IconButton { icon: @image-url("icons/more.svg"); label: "More"; opacity: area.has-hover || cell.selected ? 1 : 0; y: (parent.height - self.height) / 2; clicked(x, y) => { root.act("menu", 0, x, y); } }
+        if !root.compact: IconButton { icon: @image-url("icons/more.svg"); label: "More"; size: min(36px, root.row-height); opacity: area.has-hover || cell.selected ? 1 : 0; y: (parent.height - self.height) / 2; clicked(x, y) => { root.act("menu", 0, x, y); } }
     }
 }
 
 component Card inherits Rectangle {
     in property <Cell> cell;
+    /// The cover's side; cards stretch to fill their row.
+    in property <length> side: 168px;
     callback act(string, length, length);
     property <bool> create: cell.note == "create";
-    width: 168px;
-    height: 224px;
+    width: side;
+    height: side + 56px;
     area := TouchArea {
         pointer-event(event) => {
             if event.kind == PointerEventKind.up && self.has-hover {
                 if event.button == PointerEventButton.right {
                     root.act("card-menu", self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                 } else if event.button == PointerEventButton.left {
-                    root.act("card", 0, 0);
+                    root.act(event.modifiers.control || event.modifiers.shift ? "card-ctrl" : "card", 0, 0);
                 }
             }
         }
@@ -84,20 +102,34 @@ component Card inherits Rectangle {
     if !create: Cover {
         x: 0;
         y: 0;
-        width: 168px;
-        height: 168px;
+        width: root.side;
+        height: root.side;
         round: cell.round;
         art: cell.art;
         size: 336;
-        border-width: cell.selected ? 3px : 0;
+    }
+    // Drawn over the cover, so the picked ones are unmistakable.
+    if !create && cell.selected: Rectangle {
+        x: 0; y: 0; width: root.side; height: root.side;
+        border-radius: cell.round ? root.side / 2 : 14px;
+        background: Theme.green.with-alpha(0.28);
+        border-width: 4px;
         border-color: Theme.green;
     }
+    if !create && cell.selecting: Rectangle {
+        x: root.side - 40px; y: 8px; width: 32px; height: 32px; border-radius: 16px;
+        background: cell.selected ? Theme.green : #000000a0;
+        border-width: 2px;
+        border-color: cell.selected ? Theme.green : #ffffff;
+        if cell.selected: Icon { source: @image-url("icons/check.svg"); colorize: Theme.on-green; width: 20px; height: 20px; }
+    }
     if create: Rectangle {
-        x: 0; y: 0; width: 168px; height: 218px;
+        x: 0; y: 0; width: root.side; height: root.side + 50px;
         border-radius: 14px;
         background: area.has-hover ? Theme.green-soft : Theme.surface;
         border-width: 1px;
         border-color: area.has-hover ? Theme.green : Theme.border-strong;
+        opacity: cell.selecting ? 0.4 : 1;
         VerticalLayout {
             alignment: center;
             spacing: 4px;
@@ -115,31 +147,32 @@ component Card inherits Rectangle {
         }
     }
     if cell.mark == 1: Rectangle {
-        x: 8px; y: 134px; width: 26px; height: 26px; border-radius: 13px; background: Theme.green;
+        x: 8px; y: root.side - 34px; width: 26px; height: 26px; border-radius: 13px; background: Theme.green;
         Icon { source: @image-url("icons/check.svg"); colorize: Theme.on-green; width: 16px; }
     }
     if cell.mark == 3: Rectangle {
-        x: 8px; y: 136px; width: 52px; height: 24px; border-radius: 12px; background: Theme.green;
+        x: 8px; y: root.side - 32px; width: 52px; height: 24px; border-radius: 12px; background: Theme.green;
         Txt { text: cell.percent; color: Theme.on-green; horizontal-alignment: center; font-size: 12px; }
     }
-    if cell.playable && (area.has-hover || fab.has-hover): Rectangle {
-        x: 116px; y: 116px; width: 44px; height: 44px; border-radius: 22px; background: Theme.green;
+    if cell.playable && !cell.selecting && (area.has-hover || fab.has-hover): Rectangle {
+        x: root.side - 52px; y: root.side - 52px; width: 44px; height: 44px; border-radius: 22px; background: Theme.green;
         Icon { source: @image-url("icons/play.svg"); colorize: Theme.on-green; }
     }
     // Over the play button, whether or not it shows yet.
     fab := TouchArea {
-        x: 116px; y: 116px; width: 44px; height: 44px;
-        enabled: cell.playable;
+        x: root.side - 52px; y: root.side - 52px; width: 44px; height: 44px;
+        enabled: cell.playable && !cell.selecting;
         clicked => { root.act("card-play", 0, 0); }
     }
     if !create: Txt {
-        x: 0; y: 176px; width: 168px; height: 22px;
+        x: 0; y: root.side + 8px; width: root.side; height: 22px;
         text: cell.title;
         font-weight: 600;
+        color: cell.current ? Theme.green-text : Theme.ink;
         horizontal-alignment: cell.round ? center : left;
     }
     if !create: Txt {
-        x: 0; y: 198px; width: 168px; height: 20px;
+        x: 0; y: root.side + 30px; width: root.side; height: 20px;
         text: cell.subtitle;
         color: Theme.muted;
         font-size: 13px;
@@ -147,72 +180,77 @@ component Card inherits Rectangle {
     }
 }
 
-component Hero inherits Rectangle {
-    in property <Block> data;
-    callback act(string, int, length, length);
-    border-radius: 22px;
+/// A small pick beside the spotlight: cover, title, artist.
+component Tile inherits Rectangle {
+    in property <Cell> cell;
+    callback act(string, length, length);
+    border-radius: 14px;
+    background: area.has-hover ? Theme.surface-alt : Theme.surface;
     border-width: 1px;
     border-color: Theme.border;
-    background: Theme.surface;
-    clip: true;
-    Image {
-        width: 100%;
-        height: 100%;
-        image-fit: cover;
-        source: Covers.get(data.cell.art, 720, Covers.version);
-    }
-    Rectangle {
-        background: @linear-gradient(90deg, Theme.bg 0%, Theme.bg.with-alpha(0.92) 34%, Theme.bg.with-alpha(0.45) 62%, Theme.bg.with-alpha(0.0) 100%);
-    }
-    VerticalLayout {
-        x: 32px;
-        y: 0px;
-        width: parent.width * 0.7;
-        height: parent.height - 28px;
-        alignment: center;
-        spacing: 6px;
-        HorizontalLayout {
-            alignment: start;
-            Rectangle {
-                height: 32px;
-                width: tag.preferred-width + 54px;
-                border-radius: 16px;
-                background: Theme.green-soft;
-                HorizontalLayout {
-                    padding-left: 14px;
-                    padding-right: 16px;
-                    spacing: 8px;
-                    VerticalLayout { alignment: center; Icon { source: @image-url("icons/equalizer.svg"); colorize: Theme.green-text; width: 16px; height: 16px; } }
-                    VerticalLayout { alignment: center; tag := Txt { text: data.cell.note; color: Theme.green-text; font-size: 13px; font-weight: 600; overflow: clip; } }
+    area := TouchArea {
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.up && self.has-hover {
+                if event.button == PointerEventButton.right {
+                    root.act("tile-menu", self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                } else if event.button == PointerEventButton.left {
+                    root.act("tile", 0, 0);
                 }
             }
         }
-        Txt { text: data.title; font-size: 42px; font-weight: 800; height: 58px; }
-        Txt { text: data.subtitle; color: Theme.muted; font-size: 17px; height: 26px; }
-        HorizontalLayout {
-            alignment: start;
-            spacing: 12px;
-            padding-top: 10px;
-            Pill { data: root.data.buttons[0]; height: 46px; clicked => { root.act("button", 0, 0, 0); } }
-            IconButton { icon: root.data.buttons[1].icon; label: "More"; solid: true; size: 46px; clicked(x, y) => { root.act("button", 1, x, y); } }
+    }
+    Cover { x: 6px; y: (parent.height - self.height) / 2; width: parent.height - 12px; height: self.width; art: cell.art; size: 96; radius: 9px; }
+    VerticalLayout {
+        x: parent.height + 6px;
+        width: parent.width - self.x - 44px;
+        alignment: center;
+        Txt { text: cell.title; font-weight: 600; }
+        Txt { text: cell.subtitle; color: Theme.muted; font-size: 12px; }
+    }
+    if area.has-hover: Icon { x: parent.width - 34px; y: (parent.height - self.height) / 2; source: @image-url("icons/play.svg"); colorize: Theme.green-text; }
+}
+
+/// The top of Home: one pick with its cover at a size it stays sharp at, and the others beside it.
+component Spotlight inherits Rectangle {
+    in property <Block> data;
+    callback act(string, int, length, length);
+    property <bool> wide: self.width >= 760px && data.cards.length > 0;
+    property <length> main-width: wide ? max(460px, min(self.width * 0.58, 660px)) : self.width;
+    Rectangle {
+        x: 0;
+        width: root.main-width;
+        border-radius: 22px;
+        background: Theme.panel-bg;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        Cover { x: 18px; y: (parent.height - self.height) / 2; width: parent.height - 36px; height: self.width; art: data.cell.art; size: 376; radius: 16px; }
+        VerticalLayout {
+            x: parent.height + 6px;
+            width: parent.width - self.x - 18px;
+            alignment: center;
+            spacing: 4px;
+            Txt { text: data.cell.note; color: Theme.green-text; font-size: 13px; font-weight: 700; }
+            Txt { text: data.title; font-size: 28px; font-weight: 800; }
+            Txt { text: data.subtitle; color: Theme.muted; font-size: 15px; }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 10px;
+                padding-top: 12px;
+                Pill { data: root.data.buttons[0]; height: 44px; clicked => { root.act("button", 0, 0, 0); } }
+                IconButton { icon: root.data.buttons[1].icon; label: "More"; solid: true; size: 44px; clicked(x, y) => { root.act("button", 1, x, y); } }
+            }
         }
     }
-    if data.buttons.length > 3: HorizontalLayout {
-        x: parent.width - 20px - 36px * 2 - 8px;
-        y: parent.height - 56px;
-        spacing: 8px;
-        IconButton { icon: @image-url("icons/chevron_left.svg"); label: "Previous"; solid: true; clicked => { root.act("button", 2, 0, 0); } }
-        IconButton { icon: @image-url("icons/chevron.svg"); label: "Next"; solid: true; clicked => { root.act("button", 3, 0, 0); } }
-    }
-    if data.values.length > 1: HorizontalLayout {
-        x: 32px;
-        y: parent.height - 26px;
-        spacing: 6px;
-        for v[i] in data.values: Rectangle {
-            width: i == data.offset ? 18px : 8px;
-            height: 8px;
-            border-radius: 4px;
-            background: i == data.offset ? Theme.green : Theme.border-strong;
+    if root.wide: Rectangle {
+        x: root.main-width + 14px;
+        width: parent.width - self.x;
+        for cell[i] in data.cards: Tile {
+            y: i * (parent.height + 8px) / 4;
+            x: 0;
+            width: parent.width;
+            height: (parent.height + 8px) / 4 - 8px;
+            cell: cell;
+            act(what, x, y) => { root.act(what, i, x, y); }
         }
     }
 }
@@ -221,12 +259,16 @@ component BlockView inherits Rectangle {
     in property <Block> data;
     in property <bool> compact;
     callback act(string, int, length, length);
+    callback dragged(length, length, int);
+    callback drag-ended();
     property <int> kind: data.kind;
     // Cards that fit side by side; a longer row is paged with the arrows.
     property <int> fit: max(1, floor((self.width + 14px) / 182px));
+    // Cards share the row's width, so there is no ragged gap at any window size.
+    property <length> card-side: max(120px, (self.width + 14px) / fit - 14px);
 
-    height: kind == 0 ? 56px : kind == 1 ? 52px : kind == 2 ? 236px : kind == 3 ? 232px : kind == 4 || kind == 5 ? 56px
-        : kind == 6 ? 72px : kind == 7 ? 32px : kind == 8 ? 220px : kind == 9 ? 100px : kind == 10 ? 130px : kind == 12 ? 262px : 60px;
+    height: kind == 0 ? 56px : kind == 1 ? (data.dense ? 36px : 52px) : kind == 2 ? card-side + 68px : kind == 3 ? (self.width < 980px ? 184px : 232px) : kind == 4 || kind == 5 ? 56px
+        : kind == 6 ? 72px : kind == 7 ? 32px : kind == 8 ? 220px : kind == 9 ? 100px : kind == 10 ? 130px : kind == 12 ? 244px : 60px;
 
     if kind == 0: HorizontalLayout {
         padding-top: 14px;
@@ -244,12 +286,15 @@ component BlockView inherits Rectangle {
         compact: root.compact;
         width: parent.width;
         act(what, i, x, y) => { root.act(what, i, x, y); }
+        dragged(y, grab, moved) => { root.dragged(y, grab, moved); }
+        drag-ended => { root.drag-ended(); }
     }
     if kind == 2: Rectangle {
         clip: true;
         for cell[i] in data.cards: Card {
-            x: (i - data.offset) * 182px;
+            x: (i - data.offset) * (root.card-side + 14px);
             y: 4px;
+            side: root.card-side;
             cell: cell;
             visible: i >= data.offset && i < data.offset + root.fit;
             act(what, x, y) => { root.act(what, i, x, y); }
@@ -258,19 +303,20 @@ component BlockView inherits Rectangle {
     if kind == 3: HorizontalLayout {
         spacing: 28px;
         padding-bottom: 16px;
-        Cover { width: 208px; height: 208px; art: data.cell.art; size: 416; round: data.cell.round; radius: 18px; }
+        Cover { width: root.width < 980px ? 160px : 208px; height: self.width; art: data.cell.art; size: 416; round: data.cell.round; radius: 18px; }
         VerticalLayout {
             alignment: end;
             spacing: 6px;
             horizontal-stretch: 1;
-            Heading { text: data.title; font-size: 34px; font-weight: 800; }
+            preferred-width: 0px;
+            Heading { text: data.title; font-size: root.width < 980px ? 26px : 34px; font-weight: 800; }
             Txt { text: data.subtitle; color: Theme.muted; }
             Txt { text: data.cell.note; color: Theme.muted; }
             HorizontalLayout {
                 alignment: start;
                 spacing: 10px;
                 padding-top: 6px;
-                for b[i] in data.buttons: Pill { data: b; clicked => { root.act("button", i, 0, 0); } }
+                for b[i] in data.buttons: Pill { data: b; icon-only: i > 0 && b.icon.width > 0 && root.width < 980px; clicked => { root.act("button", i, 0, 0); } }
             }
         }
     }
@@ -384,9 +430,9 @@ component BlockView inherits Rectangle {
         padding-bottom: 5px;
         Rectangle { background: Theme.surface; border-radius: 14px; }
     }
-    if kind == 12: Hero {
-        y: 6px;
-        height: 232px;
+    if kind == 12: Spotlight {
+        y: 8px;
+        height: 224px;
         data: root.data;
         act(what, i, x, y) => { root.act(what, i, x, y); }
     }
@@ -398,17 +444,40 @@ export component BlockList inherits ListView {
     in property <bool> compact;
     callback act(int, string, int, length, length);
     callback near-end();
+    // The song being dragged: its place, where it would land, and where the pointer is.
+    out property <int> drag-from: -1;
+    out property <int> drag-to;
+    out property <Cell> drag-cell;
+    out property <length> drag-y;
+    out property <length> drag-grab;
+    out property <length> drag-height: 52px;
     changed content-y => {
         if -self.content-y + self.visible-height > self.content-height - 600px { self.near-end(); }
     }
     for data[i] in root.blocks: Rectangle {
         height: view.height;
+        // While dragging, the rows in between step aside to show where the song will go.
+        property <length> shift: !data.draggable || root.drag-from < 0 ? 0px
+            : data.offset > root.drag-from && data.offset <= root.drag-to ? -view.height
+            : data.offset < root.drag-from && data.offset >= root.drag-to ? view.height : 0px;
         view := BlockView {
             x: root.side;
+            y: parent.shift;
+            animate y { duration: root.drag-from >= 0 ? 120ms : 0ms; }
+            opacity: data.draggable && data.offset == root.drag-from ? 0 : 1;
             width: parent.width - 2 * root.side;
             data: data;
             compact: root.compact;
             act(what, index, x, y) => { root.act(i, what, index, x, y); }
+            dragged(y, grab, moved) => {
+                root.drag-cell = data.cell;
+                root.drag-height = self.height;
+                root.drag-grab = grab;
+                root.drag-y = y;
+                root.drag-to = max(0, min(data.span - 1, data.offset + moved));
+                root.drag-from = data.offset;
+            }
+            drag-ended => { root.drag-from = -1; }
         }
     }
 }

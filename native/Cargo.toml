@@ -1,6 +1,6 @@
 ﻿[package]
 name = "relentless"
-version = "1.8.0"
+version = "1.9.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "Relentless: a native YouTube Music player for Windows"
@@ -25,7 +25,7 @@ tao = "0.38.0"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "process", "sync", "time", "macros"] }
 tray-icon = "0.28.0"
 walkdir = "2"
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Networking_WinInet", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_Com", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Networking_WinInet", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_Com", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 wry = "0.58.2"
 
 [profile.release]

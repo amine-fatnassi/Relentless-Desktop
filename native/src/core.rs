@@ -178,7 +178,7 @@ impl Core {
     pub async fn check_update(&self) -> Result<Option<(String, String)>, String> {
         let res = self
             .http
-            .get("https://api.github.com/repos/amine-fatnassi/Relentless/releases?per_page=30")
+            .get("https://api.github.com/repos/amine-fatnassi/Relentless-Desktop/releases?per_page=30")
             .header("User-Agent", "Relentless-desktop")
             .send()
             .await

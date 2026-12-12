@@ -6,7 +6,7 @@
 
 **YouTube Music for Windows, drawn and played in pure Rust.**
 
-Opens in about 80 ms. Sits at 17 MB of memory.
+Opens in about 80 ms. Sits at 19 MB of memory.
 
 [![Release](https://img.shields.io/github/v/release/amine-fatnassi/Relentless-Desktop?color=3ddc84&labelColor=14191c&style=flat-square)](https://github.com/amine-fatnassi/Relentless-Desktop/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/amine-fatnassi/Relentless-Desktop/total?color=3ddc84&labelColor=14191c&style=flat-square)](https://github.com/amine-fatnassi/Relentless-Desktop/releases)
@@ -28,6 +28,8 @@ Opens in about 80 ms. Sits at 17 MB of memory.
 **Listen**
 - Home feed, search with suggestions and filters, album, playlist and artist pages
 - Radio that keeps going, play next, queue, shuffle and repeat
+- Songs as a list, a compact list or a grid; playlists, albums and artists as a grid or a list
+- Pick several songs or playlists at once and act on them together
 - Time-synced lyrics that follow the song, click a line to jump to it
 - Related songs for whatever is playing
 - Starts fast: the next song is fetched while the current one plays, and a song is warmed up when your mouse rests on it
@@ -35,12 +37,12 @@ Opens in about 80 ms. Sits at 17 MB of memory.
 **Keep**
 - Download songs, albums and playlists for offline play
 - Play music files from your PC next to your YouTube Music library
-- Create and edit your own playlists, drag songs to reorder
+- Create and edit your own playlists, drag songs to reorder and see where they will land
 - Listening stats built from what you actually played
 
 **Feels like Windows**
 - Dark and light theme, following the system by default
-- A slim title bar of its own, tray icon, one running copy
+- A slim title bar of its own with navigation beside the search box, opens in the middle of the screen, tray icon, one running copy
 - Media keys and the Windows media panel
 - Keeps playing from the tray when the window is closed
 - Sign in with your Google account in a small separate window. The app never sees your password, and the session is stored encrypted for your Windows user (DPAPI)
@@ -66,6 +68,12 @@ Opens in about 80 ms. Sits at 17 MB of memory.
     <td align="center"><sub>Home, dark</sub></td>
     <td align="center"><sub>Home, light</sub></td>
   </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/select.png" alt="Songs in a grid with two of them selected"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><sub>Grid view and selection</sub></td>
+  </tr>
 </table>
 
 <br>
@@ -78,11 +86,11 @@ almost no memory.
 
 | | |
 |---|---|
-| **Time to window** | **about 80 ms** (63 to 95 ms over 5 launches) |
-| **Memory, idle on Home** | **17 MB** |
-| **Memory, playing** | **22 MB** |
+| **Time to window** | **about 80 ms** (75 to 150 ms over 5 launches) |
+| **Memory, idle on Home** | **19 MB** |
+| **Memory, playing** | **24 MB** |
 | **CPU, idle** | 0% of one core |
-| **CPU, playing** | about 3% of one core |
+| **CPU, playing** | about 4% of one core |
 | **Installer** | 32 MB, per user, no admin rights |
 
 <sub>Measured on Windows 10, release build, 1440 x 860 window, 100% scaling. Time to window is from launching the
@@ -114,7 +122,8 @@ Your data lives in `%LOCALAPPDATA%\com.relentless.desktop`. Set `RELENTLESS_DATA
 | `Ctrl` + `K` | Search everything |
 | `Ctrl` + `F` | Search the page you are on (Library, Downloads) |
 | `Ctrl` + click, `Shift` + click | Select several songs |
-| `Esc` | Close menu, player or go back |
+| `Ctrl` + `A` | Select everything on the page |
+| `Esc` | Close menu, end selection, close player or go back |
 | Right click | Song and card menu |
 
 <br>
@@ -134,7 +143,7 @@ cargo packager --release     # native/target/installer/relentless_<version>_x64-
 ```
 
 
-ative/bin` holds `yt-dlp.exe` and `qjs.exe`. They are bundled into the installer as the backup route when YouTube
+`native/bin` holds `yt-dlp.exe` and `qjs.exe`. They are bundled into the installer as the backup route when YouTube
 refuses a direct link, and yt-dlp updates itself weekly.
 
 <br>

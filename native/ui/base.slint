@@ -49,6 +49,8 @@ export struct Cell {
     percent: string,
     round: bool,
     playable: bool,
+    /// The page is in selection mode: show the tick boxes.
+    selecting: bool,
 }
 
 export struct Btn {
@@ -61,7 +63,7 @@ export struct Btn {
 
 export struct Block {
     // 0 heading, 1 song, 2 cards, 3 page header, 4 buttons, 5 chips, 6 setting, 7 note, 8 empty, 9 figures, 10 bars, 11 loading,
-    // 12 hero banner (cell.art, title, subtitle, cell.note the overline, buttons: play, more, previous, next; values the dots, offset the shown one)
+    // 12 spotlight on Home (cell.art, title, subtitle, cell.note the overline, buttons: play, more; cards the other picks)
     kind: int,
     title: string,
     subtitle: string,
@@ -73,6 +75,10 @@ export struct Block {
     checked: bool,
     switch: bool,
     draggable: bool,
+    /// A low row with no cover.
+    dense: bool,
+    /// For a draggable row: `offset` is its place among `span` songs.
+    span: int,
 }
 
 export struct Lyric { text: string, current: bool }
@@ -149,6 +155,8 @@ export component IconButton inherits Rectangle {
 /// Buttons, chips and tabs: a green pill when primary or chosen, a quiet outlined pill otherwise.
 export component Pill inherits Rectangle {
     in property <Btn> data;
+    /// On a narrow window: just the icon.
+    in property <bool> icon-only;
     callback clicked();
     height: 40px;
     width: row.preferred-width;
@@ -160,8 +168,8 @@ export component Pill inherits Rectangle {
     accessible-label: data.text;
     property <color> content: data.primary || data.on ? Theme.on-green : data.danger ? Theme.red : Theme.ink;
     row := HorizontalLayout {
-        padding-left: 18px;
-        padding-right: 18px;
+        padding-left: root.icon-only ? 12px : 18px;
+        padding-right: root.icon-only ? 12px : 18px;
         spacing: 8px;
         alignment: center;
         if data.icon.width > 0: Icon {
@@ -170,7 +178,7 @@ export component Pill inherits Rectangle {
             colorize: root.content;
             y: (parent.height - self.height) / 2;
         }
-        if data.text != "": Txt {
+        if data.text != "" && !root.icon-only: Txt {
             text: data.text;
             color: root.content;
             font-weight: data.primary || data.on ? 700 : 600;

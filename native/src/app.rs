@@ -84,6 +84,8 @@ pub enum CardRef {
     Saved(String),
     Group(String),
     Artist(String),
+    /// A song shown as a tile.
+    Song(SongRef),
     /// The tile at the start of Playlists that makes a new one.
     NewPlaylist,
 }
@@ -328,6 +330,7 @@ impl State {
         self.ui.set_head_buttons(model(buttons));
         self.ui.set_search_shown(!view.search_hint.is_empty());
         self.ui.set_search_hint(view.search_hint.into());
+        self.ui.set_selecting(self.page().d.selecting);
         sync(&self.model, &view.rows);
         self.rows = view.rows;
     }
@@ -342,6 +345,13 @@ impl State {
         self.navigate(Route::Search);
         self.ui.set_search_text(text.into());
         true
+    }
+
+    /// Clicking the search box opens Search (recent searches live there), except where it filters the page.
+    fn search_focused(&mut self) {
+        if !matches!(self.page().route, Route::Search | Route::Library | Route::Downloads) {
+            self.navigate(Route::Search);
+        }
     }
 
     pub fn search_edited(&mut self, text: String) {
@@ -450,6 +460,13 @@ impl State {
             }
             Act::Cards(cards) => {
                 if let Some(card) = cards.get(index as usize).cloned() {
+                    // A card shown as a line reports what a song's line would.
+                    let what = match what {
+                        "click" => "card",
+                        "menu" => "card-menu",
+                        "ctrl" | "shift" => "card-ctrl",
+                        other => other,
+                    };
                     crate::actions::card(self, card, what, x, y);
                 }
             }
@@ -470,20 +487,18 @@ impl State {
                 }
             }
             Act::Hero(items) => {
-                let items = items.clone();
-                let at = self.data().offsets.get("hero").copied().unwrap_or(0).clamp(0, items.len() as i32 - 1) as usize;
-                match index {
-                    0 if items.get(at).and_then(|i| i.song.as_ref()).is_some_and(|x| self.player.song().is_some_and(|c| c.id == x.id)) => player::toggle(self),
-                    0 | 1 => {
-                        if let Some(item) = items.get(at).cloned() {
-                            crate::actions::card(self, CardRef::Item(item), if index == 0 { "card-play" } else { "card-menu" }, x, y);
-                        }
-                    }
-                    _ => {
-                        let n = items.len() as i32;
-                        self.data().offsets.insert("hero".into(), (at as i32 + if index == 2 { n - 1 } else { 1 }) % n);
-                        self.render();
-                    }
+                // The big one is the first; the tiles are the ones after it.
+                let tile = matches!(what, "tile" | "tile-menu");
+                let Some(item) = items.get(if tile { index as usize + 1 } else { 0 }).cloned() else { return };
+                let playing = item.song.as_ref().is_some_and(|x| self.player.song().is_some_and(|c| c.id == x.id));
+                let what = match (what, index) {
+                    ("tile-menu", _) | ("button", 1) => "card-menu",
+                    _ => "card-play",
+                };
+                if playing && what == "card-play" {
+                    player::toggle(self);
+                } else {
+                    crate::actions::card(self, CardRef::Item(item), what, x, y);
                 }
             }
             Act::None => {}
@@ -494,7 +509,7 @@ impl State {
         let Some(song) = r.songs.get(r.index).cloned() else { return };
         let queued = r.queued.is_some();
         match what {
-            "click" if !queued && !self.page().d.picked.is_empty() => self.pick(&song.id, r.index),
+            "click" if !queued && self.page().d.selecting => self.pick(&song.id, r.index),
             "click" => {
                 self.data().anchor = r.index;
                 (r.play)(self, r.index);
@@ -502,6 +517,7 @@ impl State {
             "ctrl" if !queued => self.pick(&song.id, r.index),
             "shift" if !queued => {
                 let anchor = self.page().d.anchor.min(r.songs.len() - 1);
+                self.data().selecting = true;
                 for s in &r.songs[anchor.min(r.index)..=anchor.max(r.index)] {
                     self.data().picked.insert(s.id.clone());
                 }
@@ -525,6 +541,46 @@ impl State {
             d.picked.insert(id.to_string());
         }
         d.anchor = index;
+        d.selecting = true;
+        self.render();
+    }
+
+    pub fn start_selection(&mut self) {
+        self.data().selecting = true;
+        self.render();
+    }
+
+    pub fn end_selection(&mut self) {
+        let d = self.data();
+        d.picked.clear();
+        d.selecting = false;
+        self.render();
+    }
+
+    /// Everything listed on this page: its songs, or its playlists.
+    pub fn select_all(&mut self) {
+        let mut all = Vec::new();
+        for row in &self.rows {
+            match &row.act {
+                Act::Song(r) => all.extend(r.songs.get(r.index).map(|x| x.id.clone())),
+                Act::Cards(cards) => {
+                    for card in cards {
+                        match card {
+                            CardRef::Song(r) => all.extend(r.songs.get(r.index).map(|x| x.id.clone())),
+                            CardRef::Item(i) if crate::actions::picking_playlists(self) => all.push(i.id.clone()),
+                            _ => {}
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        if all.is_empty() {
+            return;
+        }
+        let d = self.data();
+        d.picked.extend(all);
+        d.selecting = true;
         self.render();
     }
 
@@ -1001,6 +1057,7 @@ pub fn start() -> Result<(), String> {
     });
     core.background();
 
+    platform::center(&ui);
     ui.show().map_err(|e| e.to_string())?;
     Timer::single_shot(Duration::from_millis(50), || {
         with(|s| {
@@ -1021,6 +1078,8 @@ pub fn start() -> Result<(), String> {
 fn connect(ui: &App) {
     ui.on_navigate(|tab| with(move |s| s.navigate(TABS.get(tab as usize).cloned().unwrap_or(Route::Home))));
     ui.on_go_back(|| with(|s| s.back()));
+    ui.on_end_selection(|| with(|s| s.end_selection()));
+    ui.on_select_all(|| with(|s| s.select_all()));
     ui.on_act(|b, what, i, x, y| with(move |s| s.act(0, b, &what, i, x, y)));
     ui.on_panel_act(|b, what, i, x, y| with(move |s| s.act(1, b, &what, i, x, y)));
     ui.on_side_act(|b, what, i, x, y| with(move |s| s.act(2, b, &what, i, x, y)));
@@ -1032,6 +1091,7 @@ fn connect(ui: &App) {
         })
     });
     ui.on_near_end(|| with(|s| crate::pages::more(s)));
+    ui.on_search_focused(|| with(|s| s.search_focused()));
     ui.on_search_edited(|t| with(move |s| s.search_edited(t.into())));
     ui.on_search_accepted(|t| with(move |s| s.search(t.into())));
     ui.on_suggestion(|i, go| with(move |s| s.suggestion(i, go)));

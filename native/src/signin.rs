@@ -25,7 +25,11 @@ pub fn run() -> ! {
         let (w, h) = picture.dimensions();
         Icon::from_rgba(picture.into_raw(), w, h).ok()
     });
-    let window = WindowBuilder::new()
+    let mut builder = WindowBuilder::new();
+    if let Some(((x, y), _)) = crate::platform::centered(520.0, 720.0) {
+        builder = builder.with_position(tao::dpi::PhysicalPosition::new(x, y));
+    }
+    let window = builder
         .with_window_icon(icon)
         .with_title("Sign in to YouTube")
         .with_inner_size(LogicalSize::new(520.0, 720.0))

@@ -20,6 +20,10 @@ pub struct Settings {
     pub close_to_tray: bool,
     pub music_folder: Option<String>,
     pub volume: f32,
+    /// How songs are listed: "list", "compact" or "grid".
+    pub song_view: String,
+    /// How playlists, albums and artists are listed: "grid" or "list".
+    pub card_view: String,
 }
 
 impl Default for Settings {
@@ -34,6 +38,8 @@ impl Default for Settings {
             close_to_tray: true,
             music_folder: None,
             volume: 1.0,
+            song_view: "list".into(),
+            card_view: "grid".into(),
         }
     }
 }

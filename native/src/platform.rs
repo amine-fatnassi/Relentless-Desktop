@@ -3,12 +3,38 @@ use souvlaki::{MediaControlEvent, MediaControls, MediaMetadata, MediaPlayback, M
 use std::time::Duration;
 use tray_icon::menu::{Menu, MenuEvent, MenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, WAIT_OBJECT_0};
+use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, RECT, WAIT_OBJECT_0};
+use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
 use windows_sys::Win32::System::Threading::{CreateEventW, SetEvent, WaitForSingleObject, INFINITE};
-use windows_sys::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY};
+use windows_sys::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, SystemParametersInfoW, ASFW_ANY, SPI_GETWORKAREA};
 
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(Some(0)).collect()
+}
+
+/// Where a window of this size sits in the middle of the screen (inside the taskbar), in physical pixels.
+/// Also returns the size, made smaller when the screen is.
+pub fn centered(width: f64, height: f64) -> Option<((i32, i32), (u32, u32))> {
+    let mut area = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    // SAFETY: SPI_GETWORKAREA writes one RECT, which is what it's given.
+    let ok = unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut area as *mut RECT).cast(), 0) };
+    // SAFETY: takes nothing and only reads the system setting.
+    let scale = unsafe { GetDpiForSystem() } as f64 / 96.0;
+    let (w, h) = (area.right - area.left, area.bottom - area.top);
+    if ok == 0 || w <= 0 || h <= 0 {
+        return None;
+    }
+    let size = (((width * scale) as i32).min(w * 94 / 100), ((height * scale) as i32).min(h * 94 / 100));
+    Some(((area.left + (w - size.0) / 2, area.top + (h - size.1) / 2), (size.0 as u32, size.1 as u32)))
+}
+
+/// Puts the main window in the middle before it's first shown.
+pub fn center(ui: &crate::App) {
+    use slint::{ComponentHandle, PhysicalPosition, PhysicalSize};
+    if let Some(((x, y), (w, h))) = centered(1440.0, 860.0) {
+        ui.window().set_size(PhysicalSize::new(w, h));
+        ui.window().set_position(PhysicalPosition::new(x, y));
+    }
 }
 
 /// False when the app is already running: that copy is told to show itself. Otherwise `show` runs

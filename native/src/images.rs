@@ -87,8 +87,14 @@ async fn load(core: &Arc<Core>, key: &str, px: u32) -> Option<SharedPixelBuffer<
         }
         res.bytes().await.ok()?.to_vec()
     };
+    // YouTube's 4:3 video stills have the 16:9 picture between two black bars.
+    let barred = key.contains("i.ytimg.com") && (key.contains("/hqdefault") || key.contains("/sddefault"));
     tokio::task::spawn_blocking(move || {
-        let picture = image::load_from_memory(&bytes).ok()?.resize_to_fill(px, px, FilterType::Triangle).into_rgb8();
+        let mut picture = image::load_from_memory(&bytes).ok()?;
+        if barred {
+            picture = picture.crop_imm(0, picture.height() / 8, picture.width(), picture.height() * 3 / 4);
+        }
+        let picture = picture.resize_to_fill(px, px, FilterType::Triangle).into_rgb8();
         Some(SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(picture.as_raw(), px, px))
     })
     .await

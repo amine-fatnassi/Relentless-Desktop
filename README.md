@@ -86,11 +86,11 @@ almost no memory.
 
 | | |
 |---|---|
-| **Time to window** | **about 80 ms** (75 to 150 ms over 5 launches) |
+| **Time to window** | **about 70 ms**  |
 | **Memory, idle on Home** | **19 MB** |
 | **Memory, playing** | **24 MB** |
 | **CPU, idle** | 0% of one core |
-| **CPU, playing** | about 4% of one core |
+| **CPU, playing** | about 2% of one core |
 | **Installer** | 32 MB, per user, no admin rights |
 
 <sub>Measured on Windows 10, release build, 1440 x 860 window, 100% scaling. Time to window is from launching the
